@@ -5,6 +5,7 @@ extern crate alloc;
 
 pub mod hash;
 pub mod ieit;
+pub mod mode;
 pub mod sbat;
 
 /// The name of this crate, as Cargo knows it.
