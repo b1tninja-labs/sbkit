@@ -26,7 +26,7 @@ Run these from this directory; all four must pass before a change is done.
 `PLAN.md` is the scope. `ROADMAP.md` is the obligation matrix (`Status | Obligation | Anchor | Test`, grammar read by
 `projecthub sync`) and holds owner decisions D1 to D8 with the default each row set is written to. `docs/sources.md`
 lists every source with its state (in primarysource with ref, on disk, web-read only, not found) and the collections the
-owner still has to add. Four rows are `[ok]` (the first slice); the rest are `[open]`, and their test names are `#[ignore]` stubs under `tests/` whose ignore
+owner still has to add. Rows marked `[ok]` are built and mutation-checked; the rest are `[open]`, and their test names are `#[ignore]` stubs under `tests/` whose ignore
 reason is the row id. Fill a stub in, never delete it.
 
 ## More invariants
@@ -47,7 +47,7 @@ reason is the row id. Fill a stub in, never delete it.
 
 ## The first slice and the CLI
 
-`src/hash.rs` (digest lookups, dbx wins) and `src/sbat.rs` (SBAT parse and compare) are built. `sbkit-cli/` is a separate
+`src/hash.rs` (digest lookups, dbx wins), `src/sbat.rs` (SBAT), `src/mode.rs`, `src/ieit.rs`, `src/seam.rs` (traits the caller implements), and `src/types.rs` are built; published 0.1.0 holds only `hash` and `sbat`. `sbkit-cli/` is a separate
 crate with its own `Cargo.lock`; it depends on `efikit` and `pekit` by path, which the library does not, and has no
 third-party dependency (hand-rolled arguments and SHA-256). `ROADMAP.md` "Command line" says what it does, does not do
 and what is left. Publishing follows `docs/publishing.md` and is done only on the owner's word; never push a `v*` tag.

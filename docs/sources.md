@@ -188,3 +188,7 @@ was read directly; msdocs likewise). Results that change or add to what the rows
   `ms-hgsa` §2.2.2.13 are host attestation, not policy; `man` has `kernel_lockdown(7)` only, no mokutil, sbsign or pesign.
   `primarysource` serves rfc, nist, usb, bluetooth, gm, itu, iso, sae; there is **no** uefi, msdocs, msos or edk2 tool in
   this session, so those corpora are read through their sqlite indexes.
+- **shim read at a full commit (2026-12-05, `sbat` builder):** `rhboot/shim` at `70f6c63fb33f5d36ba068151629ac95393973d93` (the short
+  sha does not resolve on the GitHub contents API): `pe.c` `verify_sbat_section`, `verify.c` `shim_verify` and `loader-proto.c`
+  (where `in_protocol` is set), `include/sbat.h`, `include/sbat_var_defs.h`, `sbat.c`, `csv.c`. `mok.c` (`SbatLevelRT`
+  mirroring) was **not** read. Copies are outside the repository.

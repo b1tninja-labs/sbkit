@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased (on main, not published)
+
+- Modes (`mode`): the four states of UEFI 2.11 Figure 32.4, exactly its eight transitions, and an enforcement answer.
+- IEIT mapping (`ieit`): evidence to the Image Execution Information action of Table 32.5, with its gap for unsigned images.
+- Seam (`seam`): the `Hasher` and `Pkcs7Verifier` traits the caller implements and the To-Be-Signed hash helper; with no
+  verifier nothing is ever "allowed".
+- Entry kinds (`types`): the fifteen signature types and their data sizes.
+- SBAT: the missing-section rule by loader kind, `SbatPolicy` values, level datestamp; a 4096-row cap in the parsers.
+- Still no signature or certificate verification.
+
 ## 0.1.0 (first release: digest lookup and SBAT only)
 
 This release verifies no signature and no certificate; see the README.
