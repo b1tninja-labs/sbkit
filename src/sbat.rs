@@ -18,6 +18,11 @@ const IMAGE_COLUMNS: usize = 6;
 const LEVEL_COLUMNS: usize = 3;
 const LEVEL_REQUIRED: usize = 2;
 
+/// The most non-empty rows [`parse_image`] and [`parse_level`] accept. Shim sets no such limit (it is bounded by the
+/// size of the section or variable), so this is sbkit's own cap: a real `.sbat` section or `SbatLevel` payload holds a
+/// few dozen rows, and without a cap an input of N bytes could allocate one row vector per two bytes.
+pub const MAX_ROWS: usize = 4096;
+
 /// Why SBAT text was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -33,6 +38,8 @@ pub enum Error {
     },
     /// The text is not valid UTF-8.
     NotUtf8,
+    /// The text has more than [`MAX_ROWS`] non-empty rows.
+    TooManyRows,
 }
 
 /// One row of an image's `.sbat` section: the component and generation, which are all the comparison reads, and the
@@ -65,6 +72,9 @@ fn rows(data: &[u8], max: usize) -> Result<Vec<Vec<&str>>, Error> {
     let text = core::str::from_utf8(&data[..end]).map_err(|_| Error::NotUtf8)?;
     let mut out = Vec::new();
     for line in text.split(['\r', '\n']).filter(|l| !l.is_empty()) {
+        if out.len() == MAX_ROWS {
+            return Err(Error::TooManyRows);
+        }
         out.push(line.split(',').take(max).collect());
     }
     Ok(out)
@@ -74,7 +84,7 @@ fn rows(data: &[u8], max: usize) -> Result<Vec<Vec<&str>>, Error> {
 ///
 /// # Errors
 ///
-/// [`Error`] when a row has fewer than six columns, a column is empty, or the text is not UTF-8.
+/// [`Error`] when a row has fewer than six columns, a column is empty, the text is not UTF-8, or it has more than [`MAX_ROWS`] rows.
 pub fn parse_image(section: &[u8]) -> Result<Vec<ImageEntry<'_>>, Error> {
     let mut out = Vec::new();
     for (row, cols) in rows(section, IMAGE_COLUMNS)?.into_iter().enumerate() {
@@ -97,7 +107,7 @@ pub fn parse_image(section: &[u8]) -> Result<Vec<ImageEntry<'_>>, Error> {
 ///
 /// # Errors
 ///
-/// [`Error`] when a row has fewer than two columns, a column is empty, or the text is not UTF-8.
+/// [`Error`] when a row has fewer than two columns, a column is empty, the text is not UTF-8, or it has more than [`MAX_ROWS`] rows.
 pub fn parse_level(payload: &[u8]) -> Result<Vec<LevelEntry<'_>>, Error> {
     let mut out = Vec::new();
     for (row, cols) in rows(payload, LEVEL_COLUMNS)?.into_iter().enumerate() {
