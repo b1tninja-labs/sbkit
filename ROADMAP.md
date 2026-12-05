@@ -10,8 +10,8 @@ Status:
 
 - `[ok]` the named tests exist and passed, and each was shown to fail when the behaviour it checks was broken once.
 - `[open]` not built; every named test is an `#[ignore]` stub under `tests/` (never deleted, filled in when the row is
-  built), except where the Test cell says otherwise. **All rows are `[open]` on 2026-12-05: M0 wrote no evaluation
-  code.**
+  built), except where the Test cell says otherwise. **On 2026-12-05 four rows are `[ok]` (the first slice: `sb.db.hash`,
+  `sb.dbx.hash`, `sb.sbat.parse-seam`, `sb.sbat.compare`); the other 31 are `[open]`.**
 
 Anchors cite UEFI 2.11 sections (`uefi:uefi-2.11§...`) as listed in `docs/sources.md`. Sections marked **reported** there
 were taken from a research pass and must be re-read by whoever builds the row. "Blocked on" names a collection or
