@@ -1,0 +1,128 @@
+# sbkit roadmap: the obligation matrix and the open decisions
+
+Written 2026-12-05 (M0). `sbkit` is a Rust library crate: Secure Boot policy evaluation as pure computation. Given what
+the caller read with `pekit` (the image's Authenticode digest and certificate table) and `efikit` (PK, KEK, db, dbx,
+dbt and the mode variables), decide whether the image would be allowed and say why. `PLAN.md` holds the scope,
+`docs/sources.md` the sources and what is unread. Rows are `Status | Obligation | Anchor | Test`, the grammar
+`projecthub sync` reads for Rust projects; the row id leads the Obligation cell and the milestone closes it.
+
+Status:
+
+- `[ok]` the named tests exist and passed, and each was shown to fail when the behaviour it checks was broken once.
+- `[open]` not built; every named test is an `#[ignore]` stub under `tests/` (never deleted, filled in when the row is
+  built), except where the Test cell says otherwise. **All rows are `[open]` on 2026-12-05: M0 wrote no evaluation
+  code.**
+
+Anchors cite UEFI 2.11 sections (`uefi:uefi-2.11§...`) as listed in `docs/sources.md`. Sections marked **reported** there
+were taken from a research pass and must be re-read by whoever builds the row. "Blocked on" names a collection or
+decision in `docs/sources.md` ("ADDITIONAL BODIES OF WORK") or a decision below.
+
+## Stance (what "allowed" means here)
+
+The verdict models the policy UEFI describes (32.5.3.3, 32.5.1, 32.2.4.1) and nothing more. Where the specification
+leaves a point to the firmware, the answer carries `FirmwareDefined(reason)` instead of a guess, and the reason names
+the section. It never claims to reproduce one vendor's firmware; where edk2 or shim differs and a source records it
+(collections 1 and 4), the row says so. It reads no file and holds no clock: the caller passes the bytes, the verified
+timestamp and the verifier.
+
+## Milestones
+
+| Milestone | Ends with | Rows |
+|---|---|---|
+| M0 | Sources found, this roadmap, owner decisions D1 to D8 stated with a default | `sb.spec.*` |
+| M1 | Input model and hash-only decisions: image digest against db and dbx hash entries, the verdict and its reasons | `sb.in.*`, `sb.type.*`, `sb.db.hash`, `sb.dbx.hash`, `sb.dbx.other-hashes`, `sb.verdict.*`, `sb.mode.*` |
+| M2 | The seam and certificate rules over a fake verifier: chain matches, X509 revocation entries, timestamps, several signatures | `sb.seam.*`, `sb.tbs-hash`, `sb.db.cert-match`, `sb.dbx.x509-*`, `sb.sig.*`, `sb.dbt.*` |
+| M3 | SBAT comparison and policy | `sb.sbat.*` |
+| M4 | Real data: a real dbx, the Microsoft certificates, a signed shim; hostile-input suite | `sb.real.*`, `sb.hostile.*` |
+| M5 | Optional scope per D6: would this authenticated write to db or dbx be accepted | `sb.update.*` |
+
+## Obligations
+
+| Status | Obligation | Anchor | Test |
+|---|---|---|---|
+| [open] | `sb.spec.figures`: read UEFI Figures 32.4 (mode transitions) and 32.7 (authorization flow), which are images the text extraction lost, and re-read every section marked reported in `docs/sources.md`; record what changed (M0 follow-up) | uefi-2.11 32.3, 32.5.3.3; sources.md; blocked on collection 7 | review of `docs/sources.md`; no code |
+| [open] | `sb.in.model`: the input types the caller fills: image digest(s) with the algorithm that produced each, the image's signatures (each a PKCS #7 blob, a `WIN_CERTIFICATE_UEFI_GUID`/`EFI_PKCS115` kind, or absent), the databases as `(type GUID, owner, data)` entries, the mode flags (`SecureBoot`, `SetupMode`, `AuditMode`, `DeployedMode`), optional SBAT data. Owned plain structs and borrowed slices, no `efikit` or `pekit` types in the public API (D3) | 32.2.4.1, 32.4.1.1, 3.3 | `model::input_holds_every_field_the_policy_reads`; `model::borrowed_slices_do_not_allocate` |
+| [open] | `sb.type.known`: a database entry is classified by its type GUID (all fifteen in 32.4.1.1) with the data size each requires; an entry of the wrong size is **ignored with a reason**, not matched (`EFI_CERT_SHA256` = 32 bytes after the owner, `EFI_CERT_X509_SHA256/384/512` = hash plus 16-byte `EFI_TIME`, `EFI_CERT_X509` = any DER); GUID byte order is efikit's `sig.guid.bytes`, not re-derived | 32.4.1.1 (Table of types) | `types::sha256_entry_needs_32_bytes`; `types::x509_sha_entry_sizes_48_64_80`; `types::unknown_type_is_ignored_and_reported` |
+| [open] | `sb.db.hash`: an image digest that equals a hash entry in db (`EFI_CERT_SHA256` and the other `EFI_CERT_SHA*` of the matching length for the algorithm that produced the digest) is a db match; the algorithm must equal the entry's type, never a prefix or a re-hash | 32.5.3.3 step 3; Table 32.4 (hash types "always applicable") | `db::sha256_digest_matches_sha256_entry`; `db::sha384_digest_does_not_match_sha256_entry`; `db::entry_owner_is_reported` |
+| [open] | `sb.dbx.hash`: a dbx `EFI_CERT_SHA256` entry equal to the image's SHA-256 makes the image forbidden, and dbx wins over any db match (32.5.3.3 A) | 32.5.3.3 A; Microsoft key-creation guidance ("dbx must be checked before db", web-read) | `dbx::image_hash_in_dbx_beats_db_match`; `dbx::absent_from_dbx_is_not_forbidden` |
+| [open] | `sb.dbx.other-hashes`: dbx entries of `EFI_CERT_SHA1/224/384/512` and SM3: 32.5.3.3 lists only SHA-256, Table 32.4 implies the rest apply. Default (D4): match them and say `FirmwareDefined` on the reason, so a caller sees the policy is wider than the text; the switch is a policy flag | 32.5.3.3 A; Table 32.4; 2.6.5 ("at least SHA-256"); blocked on D4 and collection 4 (what edk2 does) | `dbx::sha384_entry_follows_policy_flag`; `dbx::other_hash_hit_carries_firmware_defined_note` |
+| [open] | `sb.seam.traits`: the traits the caller implements, none implemented here: `Hasher` (digest of one or more byte parts for a named algorithm), `Pkcs7Verifier` (verify an Authenticode or detached SignedData against the digest and a trust set; return signer certificate, the chain it used, any verified timestamp), `ChainBuilder` or the verifier's chain result (D1). Shaped on `certpath`'s `DigestProvider` and `SignatureVerifier`; an `Unsupported` answer is a distinct result | PLAN.md decision 1; sources.md ("What the neighbours already record") | `seam::traits_are_object_safe`; `seam::unsupported_is_not_a_failure`; `seam::fake_verifier_drives_a_verdict` |
+| [open] | `sb.seam.no-verify`: sbkit itself computes no PKCS #7 and no X.509 chain; a build with no verifier supplied answers every certificate-dependent question `NeedsVerifier`, never "allowed" | PLAN.md boundaries | `seam::no_verifier_never_allows_a_signed_image` |
+| [open] | `sb.tbs-hash`: the To-Be-Signed hash of a certificate is the caller's `Hasher` over the certificate's `tbsCertificate` bytes exactly as signed (the caller supplies those bytes, from `x509kit`'s `tbs_certificate`); sbkit does not parse DER | 32.5.3.3 B and C; x509kit `cert::read` | `tbs::hash_is_over_the_supplied_bytes`; `tbs::length_follows_the_entry_type` |
+| [open] | `sb.sig.select`: the image's certificate table entries are classified by `wCertificateType` (0x0002 PKCS signed data, 0x0EF0, 0x0EF1 with CertType RSA2048_SHA256 or PKCS7) and each type is checked only against the database types Table 32.4 allows; an unknown type is a reported refusal. The PKCS #1 and RSA-2048 legacy types are recognised and answered `Unsupported` until the owner wants them (D7) | 32.2.4.1 (Table 32.4), 32.2.4.2, 32.2.4.3 | `sig::pkcs_signed_data_checks_x509_entries`; `sig::efi_pkcs115_checks_rsa2048_entries`; `sig::unknown_certificate_type_is_refused` |
+| [open] | `sb.sig.unsigned`: an image with no signature is allowed only by a db hash entry; with `SecureBoot = 1` and no match the answer is `NotFound` with the reason "not found in db", and the report says UEFI states no separate rule for unsigned images | 32.5.1, 32.4.2 (Table 32.5, `AUTH_UNTESTED`), 32.5.3.3 | `sig::unsigned_with_hash_in_db_is_allowed`; `sig::unsigned_without_match_is_not_found_and_says_why` |
+| [open] | `sb.db.cert-match`: a signature is db-authorised when the verifier's result shows a signer or a chain certificate that is byte-equal to an `EFI_CERT_X509` entry in db (chain-level match, "any level of the chain"); only `EFI_CERT_X509` entries count (37.4 `AllowedDb`); RSA-2048 key entries are `Unsupported` (D7) | 32.2.4.1 note, 32.5.3.3, 37.4.2 | `db::signer_equal_to_x509_entry_authorises`; `db::intermediate_equal_to_x509_entry_authorises`; `db::hash_entries_do_not_authorise_a_signature`; blocked for real signatures on collection 9 |
+| [open] | `sb.dbx.x509-sha`: a dbx `EFI_CERT_X509_SHA256/384/512` entry whose ToBeSignedHash equals the To-Be-Signed hash of any certificate in the signing chain forbids the image, **unless** the timestamp row (`sb.dbx.x509-sha.time`) rescues it | 32.5.3.3 B, 32.4.1.1 | `dbx::x509_sha256_hit_on_chain_certificate_forbids`; `dbx::x509_sha_hash_length_must_match_entry_type`; `dbx::hit_on_unrelated_certificate_is_ignored` |
+| [open] | `sb.dbx.x509-sha.time`: `TimeOfRevocation` zero means always revoked; non-zero means revoked from that time; with a timestamp the caller's verifier vouches for (authorised by `dbt` and not forbidden), the entry forbids only if its revocation time is not after the timestamp time; without timestamp support the entry forbids regardless. Time is a caller-supplied `EfiTime`-like value, never a clock. The date comparison and the unlisted cases (untimestamped, unverifiable timestamp) are a recorded reading, see D5 | 32.5.1 last paragraph, 32.4.1.1, 37.4.2 (`TimeStampDb`); blocked on D5 and collection 4 | `dbx::zero_revocation_time_always_forbids`; `dbx::timestamp_before_revocation_rescues`; `dbx::timestamp_at_or_after_revocation_forbids`; `dbx::no_timestamp_support_forbids` |
+| [open] | `sb.dbx.x509-cert`: a dbx `EFI_CERT_X509` entry forbids the image when its certificate has the same Issuer, Serial Number and To-Be-Signed hash as any chain certificate (all three must match); the caller supplies issuer and serial for the entry's certificate and for the chain (sbkit parses no DER) | 32.5.3.3 C | `dbx::x509_entry_needs_issuer_serial_and_tbs_hash_all_equal`; `dbx::same_serial_different_issuer_is_not_a_hit` |
+| [open] | `sb.sig.multi`: several signatures: the image is allowed when at least one signature or the hash is in db and **neither the image hash nor any present signature is in dbx**; every present signature is checked against dbx even if another already matched db. A signature the verifier cannot parse is reported and the dbx question for it is `FirmwareDefined` (the text does not say whether a corrupt unused signature blocks) | 32.5.3.3 step 3 last paragraph | `sig::one_db_match_suffices`; `sig::any_signature_in_dbx_blocks_the_image`; `sig::unparseable_signature_is_reported_not_silently_ignored` |
+| [open] | `sb.dbt.timestamps`: the timestamp's own authorisation: the caller's verifier reports whether a timestamp verified against `dbt` (TSA certificate present) and `dbx`; sbkit reads only that answer and the time | 32.5.1, 32.7.1 (`dbt`), 37.4.2 (`TimeStampDb`) | `dbt::unverified_timestamp_is_not_used`; `dbt::timestamp_authorised_by_dbt_is_used` |
+| [open] | `sb.mode.enforcement`: whether policy applies at all: `SecureBoot = 1` enforces; `SecureBoot = 0` does not (reported "not enforced", not "allowed by policy"); `SetupMode = 1` and Audit Mode never enforce and, in Audit Mode, report what enforcement would have said; `DeployedMode` changes no image rule. Inconsistent flag combinations (for instance `SecureBoot = 1` with `SetupMode = 1`) are reported, not repaired | 3.3, 32.3, 32.3.3, 32.3.4 | `mode::secure_boot_zero_is_not_enforced`; `mode::audit_mode_reports_the_would_be_verdict`; `mode::setup_mode_with_secure_boot_one_is_flagged`; `mode::deployed_mode_changes_no_image_rule` |
+| [open] | `sb.mode.transitions`: legal changes of `SetupMode`, `AuditMode`, `DeployedMode` as a pure function (enrol PK, clear PK, set audit, set deployed), only if the state diagram (Figure 32.4) is read; the immediate versus after-reset distinction is reported, not decided | 32.3 to 32.3.4; blocked on `sb.spec.figures` and collection 7 | `mode::enrolling_pk_in_setup_mode_enters_user_mode`; `mode::deployed_mode_is_left_only_by_platform_method` |
+| [open] | `sb.verdict.shape`: one `Verdict` (`Allowed`, `Forbidden`, `NotFound`, `NotEnforced`, `NeedsVerifier`, `FirmwareDefined`) plus an ordered `Trace` of every step: which signature or hash, which database entry (type, owner, index), which chain certificate, which rule (section cite), which step refused; no formatting of text, the trace is data | PLAN.md scope; 32.4.2 | `verdict::trace_names_entry_owner_and_rule`; `verdict::forbidden_trace_names_the_dbx_entry`; `verdict::allowed_trace_names_the_matching_db_entry` |
+| [open] | `sb.verdict.ieit`: map a verdict to the Image Execution Information action it would log (`SIG_FAILED`, `SIG_PASSED`, `SIG_NOT_FOUND`, `SIG_FOUND`, `POLICY_FAILED`, `AUTH_UNTESTED`), keeping the overlap in Table 32.5's `SIG_FAILED` and `SIG_FOUND` wording as a recorded reading | 32.4.2, Table 32.5 | `ieit::dbx_hash_hit_maps_to_sig_found`; `ieit::unsigned_maps_to_auth_untested`; `ieit::certificate_in_dbx_maps_to_sig_failed` |
+| [open] | `sb.sbat.parse-seam`: the SBAT inputs are plain data the caller extracts: the image's `.sbat` text (from `pekit` section bytes) and the `SbatLevel` variable text; sbkit parses the CSV text (D2 says who owns the parser: default, sbkit parses the two texts, `pekit`/`bootkit` only deliver the section bytes). Header row `sbat,1,...`, required columns, empty-field and over-long-field refusals as shim's `sbat.c` does | shim `SBAT.md`, `sbat.c`, `sbat.h` (web-read; collection 1); D2 | `sbat::image_csv_parses_six_columns`; `sbat::missing_header_row_is_refused`; `sbat::empty_field_is_refused` |
+| [open] | `sb.sbat.compare`: per component, a revocation applies when the image's generation is below the variable's; component names compared as exact bytes; generations decimal and bounded as shim does (parse failure counts as 0, above 65534 refused: reported from `sbat.c`, to be re-read); a component absent from the variable passes; an empty variable passes | shim `sbat.c` `verify_single_entry`; `SBAT.md`; blocked on collection 1 | `sbat::lower_generation_is_revoked`; `sbat::equal_generation_passes`; `sbat::unlisted_component_passes`; `sbat::overlong_generation_is_refused` |
+| [open] | `sb.sbat.missing-section`: an image with no `.sbat` against a non-empty level: refused when the loader is shim itself, accepted when verified through the shim-lock protocol; sbkit reports both and lets the caller say which loader it models; the spec says components without SBAT (the Linux kernel) can only be revoked by key revocation | shim `pe.c` `verify_sbat_section`; `SBAT.md`; blocked on collection 1 | `sbat::missing_section_with_nonempty_level_by_loader_kind`; `sbat::empty_level_accepts_a_missing_section` |
+| [open] | `sb.sbat.level-payload`: the `SbatLevel` payload text: `sbat,1,<YYYYMMDDCC>` header (the third column is the datestamp) then `component,generation` lines; `SbatLevelRT` is a mirror; `SbatPolicy` values `latest`=1, `automatic`=2, `reset`=3 and the rule that levels never go down while Secure Boot is on are **modelled as input** (the caller says which policy applied), not executed | shim `SbatLevel_Variable.txt`, `sbat_var_defs.h`, `mok.c`, `Delivering_Sbat_Revocations.md`; blocked on collection 1 | `sbat::level_payload_header_carries_the_datestamp`; `sbat::policy_values_are_pinned`; `sbat::level_history_entries_parse` |
+| [open] | `sb.sbat.in-verdict`: SBAT is a separate, named stage of the verdict (a signed, db-authorised image can still be SBAT-revoked), not folded into dbx; its trace says "SBAT, not UEFI Secure Boot policy" so a caller cannot read it as firmware behaviour | PLAN.md decision 2; shim sources | `verdict::sbat_revocation_is_its_own_stage`; `verdict::sbat_stage_is_skipped_when_no_level_supplied` |
+| [open] | `sb.ms.authorities`: a table of the Microsoft authorities Secure Boot data names (UEFI CA 2011, Windows Production PCA 2011, KEK CA 2011, and the 2023 CAs: Windows UEFI CA 2023, Microsoft UEFI CA 2023, Microsoft Option ROM UEFI CA 2023, KEK 2K CA 2023) keyed by certificate bytes, so a trace can say "Microsoft UEFI CA 2011" instead of a hash; data only, from the `.der` files, never from memory | Microsoft key-creation guidance (web-read); `secureboot_objects` `PreSignedObjects`; blocked on collections 2 and 5 | `ms::known_certificate_is_named_in_the_trace`; `ms::unknown_certificate_has_no_name` |
+| [open] | `sb.ms.expiry`: certificate expiry dates for those authorities are **not sourced**; the row stays blocked until a page states them or the dates are read from the `.der` files by `x509kit` | Learn pages read in M0 give none; blocked on collections 2 and 5 | `ms::expiry_is_read_from_the_certificate_not_from_a_table` |
+| [open] | `sb.fw.diffs`: a recorded list, as data, of where edk2's `DxeImageVerificationLib` or shim differ from the UEFI text (for instance the dbx hash types it checks, the zero-time handling, what it does with several signatures), each with the source line; consumed by `FirmwareDefined` reasons | edk2 `DxeImageVerificationLib` (web-grep only); blocked on collection 4 | `fw::every_firmware_defined_reason_cites_a_section_or_a_source` |
+| [open] | `sb.real.dbx`: a real dbx from `secureboot_objects` (`DBXUpdate.bin`, amd64 24,629 bytes) read through the caller-side adapter: the number of entries by type, a known image hash from `dbx_info_msft_latest.json` is Forbidden, an unlisted hash is not; also the first real confirmation of the 16-byte `EFI_TIME` inside `EFI_CERT_X509_SHA*` (efikit `sig.x509-hash` waits for the same fact) | `secureboot_objects`; efikit `sig.x509-hash`; blocked on collection 2 | `real::dbx_entry_counts_by_type`; `real::listed_hash_is_forbidden`; `real::x509_sha_entries_are_64_bytes_with_owner` (gated on `SBKIT_REAL_DIR`) |
+| [open] | `sb.real.history`: the dated dbx series: a hash added on a known date is forbidden by the update that adds it and not by the one before; a `TimeOfRevocation` seen in the series is compared against a supplied timestamp | `dbx-firmware` series; blocked on collection 3 | `real::hash_is_forbidden_from_the_update_that_adds_it`; `real::time_of_revocation_in_series_is_honoured` |
+| [open] | `sb.real.shim`: end to end with a signed shim and the matching db and dbx, through a caller-side adapter over `pekit` and a Python or future Rust verifier: shim is allowed by a db holding the Microsoft UEFI CA 2011 and refused when its signing chain certificate hash is added to dbx | collections 8 and 9; D1 | `real::signed_shim_is_allowed_by_ms_uefi_ca`; `real::same_shim_is_forbidden_after_dbx_entry` (gated on `SBKIT_REAL_DIR`) |
+| [open] | `sb.hostile.alloc`: no input field sizes an allocation before it is checked against the input length and a cap (entry counts, signature counts, trace length); the trace has a cap and says it was truncated rather than growing; a table of crafted inputs fails with a refusal, not an abort | PLAN.md (hostile data) | `hostile::crafted_counts_and_sizes_refuse_without_allocating`; `hostile::trace_is_capped_and_says_so` |
+| [open] | `sb.hostile.noio`: the core has no `std::fs`, `std::net`, clock or randomness and no `unsafe`; enforced by the lint table (`unsafe_code = "forbid"`) and a grep test | PLAN.md, AGENTS.md | `lint::core_has_no_io_and_no_unsafe` |
+| [open] | `sb.update.auth-write`: **optional scope (D6)**: would a time-based authenticated write to PK, KEK, db or dbx be accepted: signer chains to PK (for PK, KEK) or KEK or PK (for db, dbx, dbt, dbr), timestamp later than the stored one unless append, Setup Mode skips the signature but not the format, duplicates not re-appended | 8.2.3, 8.2.6, 32.3.1, 32.3.5, 32.5.3, 32.7.1; efikit `auth.v2`, `auth.digest-input` | `update::kek_signed_db_write_is_accepted`; `update::stale_timestamp_is_refused`; `update::append_does_not_duplicate_entries`; `update::setup_mode_skips_the_signature_check` |
+
+## Owner decisions
+
+Each says what the row set needs, what the research found, and the default taken in this roadmap until the owner
+answers. "Default" means the rows are written to it; changing it changes the rows named.
+
+**D1. Trait seam or path dependency on the verification crates (PLAN.md decision 1).** Found: no Rust crate in the
+workspace verifies PKCS #7 or Authenticode; `signeddata` and `pkix` are Python, `x509kit` only reads, `certpath` is an
+RFC 5280 section 6 validator (Rust) behind `SignatureVerifier` and `DigestProvider` traits. A path dependency would
+therefore buy a chain validator but not the signature verification that matters, so there is nothing to depend on for
+the hard part. **Default: the trait** (`sb.seam.traits`), shaped on `certpath`'s, with sbkit's tests using a fake
+verifier. Needed to close `sb.real.shim`: a Rust verifier crate (collection 9), a decision for another session, not
+this one.
+
+**D2. Where SBAT evaluation lives (PLAN.md decision 2).** Found: `bootkit` is a scaffold whose own plan says it only
+describes the `.sbat` section and the revocation data, and that "whether Secure Boot would allow an image is sbkit".
+`pekit` can deliver the section bytes today through `sections()` and `name_bytes()` but has no accessor by name.
+**Default: the comparison and the CSV parse of the two texts live in sbkit** (`sb.sbat.*`), the section bytes come from
+the caller, and `bootkit` describes (vendor, package, URL) and does not judge. If the owner wants one parser, the
+parse rows move to `bootkit` and sbkit takes parsed records; the compare rows do not change. Either way the SBAT
+sources need collection 1 first, because the only anchor today is web-read.
+
+**D3. Whether sbkit depends on `efikit` and `pekit` types.** Not in PLAN.md; found while reading. PLAN says the crate
+keeps no sibling dependency, which is also what keeps it free of their versions. **Default: owned input types**
+(`sb.in.model`); the caller converts `efikit::sig::Signature` and `pekit` certificate entries with a few lines of glue,
+possibly in `bootkit` or a CLI. Changing this to path dependencies touches `sb.in.model` and every test fixture.
+
+**D4. dbx entries other than SHA-256 hashes.** 32.5.3.3 lists SHA-256 only; Table 32.4 and 2.6.5 ("at least SHA-256")
+leave other hash types to the firmware. **Default: match every hash type in dbx and mark the reason
+`FirmwareDefined`** (`sb.dbx.other-hashes`), behind a policy flag. Confirm against collection 4 (what edk2 does).
+
+**D5. Timestamp reading in `EFI_CERT_X509_SHA*` revocation.** The text gives the four conditions in 32.5.1; it does not
+say how the timestamp is taken from the signature (countersignature versus RFC 3161 token) or what an untimestamped
+signed image does beyond "forbidden". **Default:** the verifier trait returns an optional verified timestamp and
+whether `dbt` authorised the TSA; sbkit compares times only (`sb.dbx.x509-sha.time`, `sb.dbt.timestamps`).
+
+**D6. Is "would this db or dbx update be accepted" in scope?** PLAN.md scope is the image decision. The text for the
+write path is in 8.2.6 and 32.5.3. **Default: out of M1 to M4, kept as M5 rows (`sb.update.*`)**, because they need
+the same seam and `efikit`'s `auth.*` rows already hand over the digest parts.
+
+**D7. Legacy key types.** `EFI_CERT_RSA2048`, `EFI_CERT_RSA2048_SHA256` and `WIN_CERT_TYPE_EFI_PKCS115` use raw RSA
+keys and PKCS #1 v1.5 signatures. **Default: recognised, classified, answered `Unsupported`** (`sb.sig.select`,
+`sb.db.cert-match`); implementing them needs a PKCS #1 verifier through the seam and a real vector, and no real image
+uses them in the data found.
+
+**D8. `no_std`.** Not decided in PLAN.md. **Default: `#![no_std]` with `alloc`, as `vhdkit` and `certpath`**, set when
+the first row is built; the scaffold stays as it is until then.
+
+**Also for the owner (not decisions about rows, but blockers for them):** registration of `sbkit` in `PORTFOLIO.md`
+and `projecthub` is the coordinator's step and was not done here; the crate name was checked free on 2026-12-04
+(`PLAN.md`); no GitHub repository exists and none was created.
