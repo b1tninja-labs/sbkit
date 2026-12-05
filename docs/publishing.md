@@ -10,29 +10,38 @@ Trusted Publishing facts are as rdpkit's note records them from <https://crates.
 
 ## What would ship
 
-`cargo package --list --allow-dirty` on 2026-12-05 lists 40 files and `cargo package --allow-dirty --no-verify` builds
-a 33,621-byte `.crate` locally (nothing uploaded; `cargo package` works with `publish = false`, `cargo publish
---dry-run` refuses it): `Cargo.toml`, `Cargo.lock`, `README.md`, `CHANGELOG.md`, `LICENSE`, `AGENTS.md`,
-`CONTRIBUTING.md`, `PLAN.md`, `ROADMAP.md`, the toolchain and lint configuration, `docs/` (`layout.md`, `msrv.md`,
-`sources.md`, this file), `src/` (`lib.rs`, `hash.rs`, `sbat.rs`) and `tests/` (the integration tests and the
-`#[ignore]` stubs). Checked: no binary, no signature database dump, no capture, no signed image, nothing from
-`D:\hyperv`, no `.claude` folder, no specification text beyond the short paraphrases in `docs/sources.md` (the UEFI
-text is licensed to read only; `sources.md` cites sections and does not copy them). `.github/` is excluded by
-`exclude = [".github/"]`. `sbkit-cli/` is a separate package with its own `Cargo.toml`, so Cargo leaves it out.
-Re-run the listing before every release; a test that needs a real dump must read it from `SBKIT_REAL_DIR`, never from a
-packaged file.
+`Cargo.toml` has an `include` allow-list (the pattern of vhdkit's `Cargo.toml`): `src/**`, `tests/**`, `README.md`,
+`CHANGELOG.md`, `LICENSE`, `PLAN.md`, `ROADMAP.md`, `docs/layout.md`, `docs/msrv.md`, `docs/sources.md`,
+`docs/publishing.md` and the toolchain and lint configuration. `cargo package --list --allow-dirty` on 2026-12-05 lists
+38 files (those plus `Cargo.toml`, `Cargo.toml.orig`, `Cargo.lock` and `.cargo_vcs_info.json`), and `cargo package
+--allow-dirty` **builds and verifies** a 38.1 KiB compressed `.crate` locally (nothing uploaded; `cargo package` works with
+`publish = false`, `cargo publish --dry-run` refuses it). Checked: no binary, no signature database dump, no capture, no
+signed image, nothing from `D:\hyperv`, no `.claude` folder, no workflow, no `AGENTS.md`, no specification text beyond the
+short paraphrases in `docs/sources.md` (the UEFI text is licensed to read only; `sources.md` cites sections and does not
+copy them). `sbkit-cli/` is a separate package. Re-run the listing before every release; a test that needs a real dump must
+read it from `SBKIT_REAL_DIR`, never from a packaged file.
 
 ## Dependencies and the order
 
 - `sbkit` (the library) has **no dependency**: nothing to convert.
-- `sbkit-cli` depends on `efikit` and `pekit` **by path** (`../../efikit`, `../../pekit`) and on `sbkit` by path
-  (`..`). Before it could be published each must become a version dependency (`sbkit = "0.1"` and so on) and the crates
-  must go out in this order: `efikit` and `pekit` (independent of each other), then `sbkit`, then `sbkit-cli`. Do not
-  change the path dependencies yet. Until then `sbkit-cli` is a lab tool: it cannot be built from a clone of the
-  sbkit repository alone, so **the workflow below checks the library only** and does not run the CLI's gates. When
-  `efikit` and `pekit` are on crates.io, add a `working-directory: sbkit-cli` set of steps to `verify` and a second
-  `cargo publish` for the CLI.
+- `sbkit-cli` depends on `sbkit`, `efikit` and `pekit`. Each path dependency now carries `version = "0.1.0"` next to its
+  path (`sbkit-cli/Cargo.toml`), which is what `cargo publish` needs: it drops the path and resolves the version from
+  crates.io. **`efikit` and `pekit` must be published first** (they are independent of each other), then `sbkit`, then
+  `sbkit-cli`. `cargo package` of the CLI fails today with "no matching package named `efikit` found", which is the
+  expected block, not a defect. If either sibling's version differs when it is published, change the number here first.
+  Until then the CLI is a lab tool that cannot build from a clone of the sbkit repository alone, so **the workflow checks
+  the library only**; when `efikit` and `pekit` are on crates.io, add `working-directory: sbkit-cli` steps to `verify` and
+  a second `cargo publish` for the CLI.
 - `efikit` and `pekit` have their own sessions and their own publishing decisions; this file does not decide them.
+
+## Is it ready? No. What blocks the first publish
+
+Metadata, workflow and the package are ready. The crate is not worth publishing yet: the library does two things (digest
+lookup in db and dbx hash entries, SBAT comparison). A useful first version needs at least: the trait seam with a fake
+verifier (`sb.seam.*`), the certificate rows (`sb.db.cert-match`, `sb.dbx.x509-sha`, `sb.dbx.x509-cert`, `sb.tbs-hash`), the
+verdict shape with its trace (`sb.verdict.shape`), the mode rows (`sb.mode.enforcement`), the hostile-input rows
+(`sb.hostile.*`) and at least one real dbx through `sb.real.dbx`. Also pending: the owner's answers to D1 to D8, and the
+name check on the day (`PLAN.md`: free on 2026-12-04).
 
 ## One-time setup, in order (the owner does all of it)
 

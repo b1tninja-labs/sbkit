@@ -5,6 +5,11 @@ edition = "2024"
 rust-version = "1.85"
 description = "Command-line front end of sbkit: checks an image digest against Secure Boot db and dbx dumps and an .sbat section against an SbatLevel payload, with the reasoning shown as text or JSON."
 license = "Apache-2.0"
+readme = "README.md"
+repository = "https://github.com/b1tninja-labs/sbkit" # NOT CREATED YET (docs/publishing.md)
+keywords = ["secure-boot", "uefi", "dbx", "sbat", "cli"]
+categories = ["command-line-utilities", "os"]
+include = ["src/**", "tests/**", "README.md"]
 # Same rule as the library: publishing is the owner's decision (ROADMAP.md).
 publish = false
 
@@ -13,11 +18,11 @@ name = "sbkit-cli"
 path = "src/main.rs"
 
 [dependencies]
-sbkit = { path = ".." }
+sbkit = { path = "..", version = "0.1.0" }
 # Why: reads the PE section table, the certificate table and streams the Authenticode digest ranges; no verification.
-pekit = { path = "../../pekit" }
+pekit = { path = "../../pekit", version = "0.1.0" }
 # Why: the signature-list parser is efikit's job (sbkit takes parsed entries, ROADMAP.md D3). Path dependency, no registry.
-efikit = { path = "../../efikit" }
+efikit = { path = "../../efikit", version = "0.1.0" }
 
 [lints.rust]
 unsafe_code = "forbid"
