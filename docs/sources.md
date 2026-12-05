@@ -123,7 +123,7 @@ was read directly; msdocs likewise). Results that change or add to what the rows
 - **Figures 32.4, 32.6 and 32.7 are not stored locally** (no image file under `D:\reference`). The HTML names
   `_images/Secure_Boot_and_Driver_Signing-5.png` (32.4), `-7.png` (32.6) and `-8.png` (32.7); the upstream URL is inferred
   (`https://uefi.org/specs/UEFI/2.11/_images/...`) and **unfetched**. The 32.7 steps are in the 32.5.3.3 text; the 32.4 edges
-  are not, so `sb.mode.transitions` stays blocked. The "truncated diagram" in 32.5.3 is Figure 32.6.
+  are not, so `sb.mode.transitions` stays blocked. On 2026-12-05 the owner sent the missing figures to the `efikit` session (primarysource `uefi` collection work), which will make figures readable in the index and say when; until then these rows stay unverified and sbkit does not edit primarysource. The "truncated diagram" in 32.5.3 is Figure 32.6.
 - **32.5.1, exact:** an `EFI_CERT_X509_SHA*` entry forbids an image if any of: timestamps unsupported; revocation time 0; the
   timestamp does not verify against `dbt` **and** `dbx`; revocation time <= timestamp time. Rescue needs a timestamp authorised
   by `dbt`, strictly before the revocation time, and no other dbx entry forbidding the image. "A signed, untimestamped image is
