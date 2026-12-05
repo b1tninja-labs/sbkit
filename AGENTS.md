@@ -48,6 +48,8 @@ reason is the row id. Fill a stub in, never delete it.
 ## The first slice and the CLI
 
 `src/hash.rs` (digest lookups, dbx wins) and `src/sbat.rs` (SBAT parse and compare) are built. `sbkit-cli/` is a separate
-crate with its own `Cargo.lock`; it depends on `efikit` by path to read signature lists, which the library does not.
+crate with its own `Cargo.lock`; it depends on `efikit` and `pekit` by path, which the library does not, and has no
+third-party dependency (hand-rolled arguments and SHA-256). `ROADMAP.md` "Command line" says what it does, does not do
+and what is left. Publishing is prepared only (`docs/publishing.md`): never run `cargo publish`, never push a `v*` tag.
 Run the four gates in both directories. `cargo package --list` is the check for what would ship (list only; never run
 `cargo publish`); the CLI crate is not part of the package.

@@ -11,6 +11,9 @@
 
 use std::process::ExitCode;
 
+mod check;
+mod sha256;
+
 use efikit::sig::{Database, SignatureType};
 use sbkit::hash::{HashAlg, HashEntry, find};
 use sbkit::sbat::{Verdict, evaluate, parse_image, parse_level};
@@ -111,19 +114,45 @@ fn sbat(section: &str, level: &str) -> Result<u8, String> {
     }
 }
 
+fn check_args(rest: &[&str]) -> Result<check::Args, String> {
+    let mut a = check::Args::default();
+    let mut it = rest.iter();
+    while let Some(flag) = it.next() {
+        if *flag == "--json" {
+            a.json = true;
+            continue;
+        }
+        let slot = match *flag {
+            "--image" => &mut a.image,
+            "--digest" => &mut a.digest,
+            "--db" => &mut a.db,
+            "--dbx" => &mut a.dbx,
+            "--sbat-section" => &mut a.sbat_section,
+            "--sbat-level" => &mut a.sbat_level,
+            other => return Err(format!("unknown option {other}")),
+        };
+        let value = it.next().ok_or_else(|| format!("{flag} needs a value"))?;
+        if slot.replace((*value).to_string()).is_some() {
+            return Err(format!("{flag} given twice"));
+        }
+    }
+    Ok(a)
+}
+
+const USAGE: &str = "usage:\n  sbkit-cli check [--image FILE | --digest HEX] [--db FILE] [--dbx FILE] [--sbat-section FILE] [--sbat-level FILE] [--json]\n  sbkit-cli dbx <file> <hex-digest>\n  sbkit-cli sbat <section> <level>";
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let result = match args
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let result = match args.as_slice() {
         ["dbx", file, digest] => dbx(file, digest),
         ["sbat", section, level] => sbat(section, level),
-        _ => Err(
-            "usage: sbkit-cli dbx <file> <hex-digest> | sbkit-cli sbat <section> <level>".into(),
-        ),
+        ["check", rest @ ..] => check_args(rest).and_then(|a| {
+            let (out, code) = check::run(&a)?;
+            print!("{out}");
+            Ok(code)
+        }),
+        _ => Err(USAGE.into()),
     };
     match result {
         Ok(code) => ExitCode::from(code),

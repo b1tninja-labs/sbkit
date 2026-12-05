@@ -35,9 +35,12 @@ assert_eq!(
 );
 ```
 
-The command line (`sbkit-cli/`, a separate crate that uses `efikit` to read a signature database dump):
+The command line (`sbkit-cli/`, a separate crate that uses `efikit` and `pekit`; see `sbkit-cli/README.md`). `check` takes a PE
+image or a digest, `db` and `dbx` dumps and an SbatLevel payload and prints every step as text or JSON; it verifies no
+signature and no chain:
 
 ```text
+sbkit-cli check [--image FILE | --digest HEX] [--db FILE] [--dbx FILE] [--sbat-level FILE] [--json]
 sbkit-cli dbx  <variable-data-file> <hex-digest>    exit 0 not in the dump, 3 in the dump, 2 error
 sbkit-cli sbat <sbat-section-file> <sbatlevel-file> exit 0 pass, 3 revoked, 2 error
 ```

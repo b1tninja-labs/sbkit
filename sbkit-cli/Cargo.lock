@@ -7,6 +7,10 @@ name = "efikit"
 version = "0.1.0"
 
 [[package]]
+name = "pekit"
+version = "0.1.0"
+
+[[package]]
 name = "sbkit"
 version = "0.1.0"
 
@@ -15,5 +19,6 @@ name = "sbkit-cli"
 version = "0.1.0"
 dependencies = [
  "efikit",
+ "pekit",
  "sbkit",
 ]

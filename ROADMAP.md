@@ -76,6 +76,41 @@ timestamp and the verifier.
 | [open] | `sb.hostile.noio`: the core has no `std::fs`, `std::net`, clock or randomness and no `unsafe`; enforced by the lint table (`unsafe_code = "forbid"`) and a grep test | PLAN.md, AGENTS.md | `lint::core_has_no_io_and_no_unsafe` |
 | [open] | `sb.update.auth-write`: **optional scope (D6)**: would a time-based authenticated write to PK, KEK, db or dbx be accepted: signer chains to PK (for PK, KEK) or KEK or PK (for db, dbx, dbt, dbr), timestamp later than the stored one unless append, Setup Mode skips the signature but not the format, duplicates not re-appended | 8.2.3, 8.2.6, 32.3.1, 32.3.5, 32.5.3, 32.7.1; efikit `auth.v2`, `auth.digest-input` | `update::kek_signed_db_write_is_accepted`; `update::stale_timestamp_is_refused`; `update::append_does_not_duplicate_entries`; `update::setup_mode_skips_the_signature_check` |
 
+## Command line (`sbkit-cli`)
+
+The owner asked (2026-12-05) for the command line to be a feature, so that the crate is a tool and not only a library.
+It is a separate crate, `sbkit-cli/`, std only, hand-rolled argument parsing, no third-party dependency; `efikit` and `pekit`
+are path dependencies (D3 keeps them out of the library). Read-only; every input and every printed list is capped.
+
+**What it does (built 2026-12-05).** `sbkit-cli check [--image FILE | --digest HEX] [--db FILE] [--dbx FILE]
+[--sbat-section FILE] [--sbat-level FILE] [--json]`: computes the Authenticode SHA-256 of a PE image (own SHA-256, checked
+against Python `hashlib` vectors and against an independent exclusion-and-hash of a hand-built image), shows the
+image's certificate table entries (not verified), summarises `db` and `dbx` by entry kind, looks the digest up in their
+hash entries (dbx wins), reports X.509 and X.509-revocation entries as `not-evaluated`, reads the `.sbat` section and
+compares it with an `SbatLevel` payload, and prints every step with its rule as text or as one JSON object. Also
+`dbx <file> <hex>` and `sbat <section> <level>`. Exit status 0 clean, 3 revoked, 2 error. Tests: `sbkit-cli/tests/check.rs`
+(hand-built image and lists; a truncation and bit-flip sweep for hostile input; output size bound), `tests/cli.rs`,
+`src/sha256.rs` unit tests; mutation-checked 2026-12-05 (dbx hit ignored, list cap removed, SHA-256 length field byte
+order).
+
+**What it does not do while PKCS #7 and chains are out of scope.** It verifies no signature, builds no chain, matches no
+`EFI_CERT_X509` entry in db or dbx, evaluates no `EFI_CERT_X509_SHA*` entry (that needs the To-Be-Signed hash of each chain
+certificate), reads no timestamp, `dbt` or mode variable, and never says a signed image is allowed. The report says so
+on every run and keeps a `not_evaluated` list in the JSON. It models the UEFI 2.11 policy and shim's SBAT rule and says it
+does not reproduce any one firmware.
+
+**What is left.**
+
+| Item | Needs |
+|---|---|
+| Certificate and chain steps (`db.certificates`, `dbx.certificates`, `EFI_CERT_X509_SHA*`) | the trait seam (`sb.seam.traits`) and a verifier; no Rust PKCS #7 verifier exists (collection 9); then `sb.db.cert-match`, `sb.dbx.x509-*` |
+| SHA-1, SHA-384, SHA-512 image digests | more hash code or the caller's `--digest`; the signed digest algorithm is read from the signature, which needs the verifier |
+| `sb.verdict.shape` trace as library data (the CLI builds its own steps today) | move the `Step` list into the library when the verdict row is built, so the CLI only renders |
+| `.sbat` missing-section rule by loader kind (`sb.sbat.missing-section`) | decision on which loader to model |
+| Authenticated-variable files (`.auth`, `.efiauth`) as `db` and `dbx` input | `efikit` `auth.v2` to strip the header; then `sb.update.*` |
+| A real dbx and a real signed image through `check` | collections 2 and 8, or files from the owner (`sb.real.*`); today only hand-built inputs are tested |
+| CI for the CLI and publishing it | `efikit` and `pekit` published, then path to version dependencies (`docs/publishing.md`) |
+
 ## Owner decisions
 
 Each says what the row set needs, what the research found, and the default taken in this roadmap until the owner

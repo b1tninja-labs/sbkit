@@ -3,7 +3,7 @@ name = "sbkit-cli"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
-description = "Command-line front end of sbkit: is an image digest in a dbx dump, and does a .sbat section fall below an SbatLevel payload."
+description = "Command-line front end of sbkit: checks an image digest against Secure Boot db and dbx dumps and an .sbat section against an SbatLevel payload, with the reasoning shown as text or JSON."
 license = "Apache-2.0"
 # Same rule as the library: publishing is the owner's decision (ROADMAP.md).
 publish = false
@@ -14,6 +14,8 @@ path = "src/main.rs"
 
 [dependencies]
 sbkit = { path = ".." }
+# Why: reads the PE section table, the certificate table and streams the Authenticode digest ranges; no verification.
+pekit = { path = "../../pekit" }
 # Why: the signature-list parser is efikit's job (sbkit takes parsed entries, ROADMAP.md D3). Path dependency, no registry.
 efikit = { path = "../../efikit" }
 
