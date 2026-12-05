@@ -5,6 +5,7 @@ extern crate alloc;
 
 pub mod hash;
 pub mod sbat;
+pub mod seam;
 
 /// The name of this crate, as Cargo knows it.
 #[must_use]
