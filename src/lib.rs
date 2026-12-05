@@ -7,6 +7,7 @@ pub mod hash;
 pub mod ieit;
 pub mod mode;
 pub mod sbat;
+pub mod seam;
 
 /// The name of this crate, as Cargo knows it.
 #[must_use]
