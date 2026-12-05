@@ -24,3 +24,11 @@ fn enrolling_pk_in_setup_mode_enters_user_mode() {}
 #[test]
 #[ignore = "sb.mode.transitions: open"]
 fn deployed_mode_is_left_by_platform_method_or_pk_deletion() {}
+
+#[test]
+#[ignore = "sb.mode.transitions: open"]
+fn audit_mode_is_left_only_by_enrolling_a_pk() {}
+
+#[test]
+#[ignore = "sb.mode.transitions: open"]
+fn setup_mode_cannot_reach_deployed_mode_directly() {}

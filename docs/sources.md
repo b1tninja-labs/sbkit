@@ -20,7 +20,7 @@ which). Condensed pass reports are in the shared notes folder
   `[_]` in `EFI_SIGNATURE_DATA` (32.4.1.1); words are split ("Parti tionStartingLBA"). Read the structure, not the
   glyphs.
 - 32.5.3 repeats a dangling sentence ("... can only be written if:") and truncates the update diagram; the rules to
-  use are 32.5.3.3 and 32.7.1. Figures (32.4 mode diagram, 32.7 authorization flow) are images and are **unread**.
+  use are 32.5.3.3 and 32.7.1. The figures were unread at first and are transcribed in the verification pass below.
 - The text itself is inconsistent in places (reported): 32.3.1, 32.3.5 and 3.3 name `EFI_VARIABLE_AUTHENTICATION_3`
   for Secure Boot policy variables while 8.2.3 and 3.3 require `_2`; 37.4 sends the reader to "Chapter 27" and 32.4.2
   to "chapter 26" for structures that are defined in 32.4.1.1 and 32.2.4.1; the size of `EFI_CERT_X509_SM3` is printed
@@ -35,7 +35,7 @@ which). Condensed pass reports are in the shared notes folder
 | UEFI 2.11 §32.4.1.1 (title `EFI_SIGNATURE_DATA`, holds the list structures) | `sb.type.*`, `sb.dbx.*`: all signature type GUIDs, per-type `SignatureSize`, header size 0, `EFI_CERT_X509_SHA*` = hash plus 16-byte `EFI_TIME` | In primarysource. efikit already records this layout (`sig.*` rows); sbkit re-reads only the semantics |
 | UEFI 2.11 §32.2.2 to §32.2.4.3 | `sb.sig.select`: PE data-directory entry 5, `WIN_CERTIFICATE` types 0x0002, 0x0EF0, 0x0EF1, Table 32.4 (which certificate type is verified against which database type), chain-level match note, `EFI_CERT_TYPE_PKCS7_GUID` content is a DER PKCS #7 v1.5 SignedData | In primarysource, **read** (verification pass, 2026-12-05) |
 | UEFI 2.11 §32.2.3 | the digest: **one sentence deferring to the Authenticode "Creating the PE Image Hash" section**; UEFI gives no algorithm | In primarysource, read via digest |
-| UEFI 2.11 §32.3 to §32.3.6, §3.3 | `sb.mode.*`: PK enrolment and clearing, Audit Mode, Deployed Mode, `SetupMode`, `SecureBoot`, `AuditMode`, `DeployedMode`, `SignatureSupport`, `VendorKeys`, `*Default` variables | In primarysource, **read** (verification pass, 2026-12-05); Figure 32.4 (mode state diagram) is an image and **unread** |
+| UEFI 2.11 §32.3 to §32.3.6, §3.3 | `sb.mode.*`: PK enrolment and clearing, Audit Mode, Deployed Mode, `SetupMode`, `SecureBoot`, `AuditMode`, `DeployedMode`, `SignatureSupport`, `VendorKeys`, `*Default` variables | In primarysource, **read** (verification pass, 2026-12-05); Figure 32.4 (mode state diagram) is read, see the verification pass |
 | UEFI 2.11 §32.4.2, Table 32.5 | `sb.verdict.ieit`: Image Execution Information actions (`AUTH_UNTESTED`, `SIG_FAILED`, `SIG_PASSED`, `SIG_NOT_FOUND`, `SIG_FOUND`, `POLICY_FAILED`) | In primarysource, **read** (verification pass, 2026-12-05). The wording of `SIG_FAILED` and `SIG_FOUND` overlaps |
 | UEFI 2.11 §32.5.3, §32.7.1, §8.2.3, §8.2.5, §8.2.6 | `sb.update.*` (optional scope, D6): who signs what, time-based authenticated write, append and replace | In primarysource, **read** (verification pass, 2026-12-05); §32.5.3 garbled (above) |
 | UEFI 2.11 §37.4 (`EFI_PKCS7_VERIFY_PROTOCOL`) | the shape of the seam: `AllowedDb` takes only `EFI_CERT_X509` entries, `RevokedDb` fails on signer certificate at any chain level or on the content hash, `TimeStampDb` only decides a certificate in both | In primarysource, **read** (verification pass, 2026-12-05) |
@@ -109,7 +109,7 @@ without it. Licence notes are what was visible, not legal advice.
 | 4 | `edk2-security` | edk2 `SecurityPkg/Library/DxeImageVerificationLib`, `SecurityPkg/Library/AuthVariableLib`, `MdePkg/Include/Guid/ImageAuthentication.h`, pinned to a named commit (the existing `tianocore` import is documents only) | under 1 MB | `sb.fw.diffs` (where firmware differs from the policy), `sb.dbx.other-hashes`, `sb.sig.multi` (what the reference does with several signatures) |
 | 5 | `ms-secureboot-learn` | dated snapshots of the Microsoft Learn pages (key creation and management guidance, OEM Secure Boot) and KB 5062713 and KB5025885 | 200 to 400 KB | `sb.ms.authorities`, `sb.ms.expiry` (certificate expiry dates are **not yet sourced**) |
 | 6 | Authenticode through a tool | `msdocs:authenticode-pe` and `pe-format` already exist on disk; they need an MCP-served collection (or an `openspecs`-style home) so the Authenticode hash and profile rows in `pekit` and `signeddata` can cite a ref | already local | citation only; nothing in sbkit is blocked, the three crates share this need |
-| 7 | UEFI 2.11 figures | Figures 32.4 (mode transitions) and 32.7 (authorization flow) are images; a text transcription or an image-capable read | a few KB | `sb.mode.transitions` (the diagram is the only complete statement of the transitions) |
+| 7 | UEFI 2.11 figures | **Resolved 2026-12-05**: the `efikit` session stored Figures 32.4, 32.6 and 32.7 as PNGs (primarysource 662f4a2); 32.4 and 32.7 are transcribed in "Verification pass" | none | none (`sb.mode.transitions` is unblocked) |
 | 8 | Test binaries | a signed shim from a distribution package (and a Windows boot manager if licensing allows), the matching `db` and `dbx` bytes, supplied by the owner | 1 to 3 MB per image | `sb.real.shim` (and the end-to-end acceptance row) |
 | 9 | A Rust PKCS #7 verifier | not a collection: a crate (a `signeddata` Rust sibling, or a thin module in a companion crate) that verifies an Authenticode SignedData and returns the signer chain. **No such crate exists**, so sbkit's own tests use a fake behind the trait and no real signature is verified in Rust | n/a | `sb.real.shim` and the real-image half of `sb.db.cert-match`; the policy rows do not wait for it |
 
@@ -120,10 +120,28 @@ was read directly; msdocs likewise). Results that change or add to what the rows
 
 - **GUIDs and sizes:** every signature type GUID and `SignatureSize` in §32.4.1.1 agrees with `efikit`'s `sig.rs` table.
   Only `EFI_CERT_SHA1_GUID` lacks a stated header size. `EFI_CERT_X509_SM3` prints 16+32; the structure implies 16+48.
-- **Figures 32.4, 32.6 and 32.7 are not stored locally** (no image file under `D:\reference`). The HTML names
-  `_images/Secure_Boot_and_Driver_Signing-5.png` (32.4), `-7.png` (32.6) and `-8.png` (32.7); the upstream URL is inferred
-  (`https://uefi.org/specs/UEFI/2.11/_images/...`) and **unfetched**. The 32.7 steps are in the 32.5.3.3 text; the 32.4 edges
-  are not, so `sb.mode.transitions` stays blocked. On 2026-12-05 the owner sent the missing figures to the `efikit` session (primarysource `uefi` collection work), which will make figures readable in the index and say when; until then these rows stay unverified and sbkit does not edit primarysource. The "truncated diagram" in 32.5.3 is Figure 32.6.
+- **Figures 32.4, 32.6 and 32.7 are now stored locally** (primarysource commit 662f4a2, reported by the `efikit` session on
+  2026-12-05): `D:\reference\uefi\pages\uefi-2.11\_images\Secure_Boot_and_Driver_Signing-5.png` (32.4),
+  `-7.png` (32.6) and `-8.png` (32.7). They are raster images with no alt text. **32.4 and 32.7 were read by the sbkit
+  session from the PNGs on 2026-12-05 and are transcribed below; 32.6 was described by the `efikit` session and not
+  read here** (it is the OS-adds-a-signature flow, not an image rule).
+  - **Figure 32.4 (Secure Boot modes), four boxes.** Deployed Mode: PKpub != NULL, AuditMode 0 (RO), DeployedMode 1
+    (RO), SetupMode 0 (RO). User Mode: PKpub != NULL, AuditMode 0 (RW), DeployedMode 0 (RW), SetupMode 0 (RO). Setup Mode:
+    PKpub == NULL, AuditMode 0 (RW), DeployedMode 0 (RO), SetupMode 1 (RO), SecureBoot 0. Audit Mode: PKpub == NULL,
+    AuditMode 1 (RO), DeployedMode 0 (RO), SetupMode 1 (RO), SecureBoot 0. Arrows: User to Deployed, "DeployedMode := 1"
+    (mode variables become RO); Deployed to User, "Platform Specific DeployedMode Clear"; User or Deployed to Setup,
+    "Platform Specific PKpub Clear OR Delete PKpub", side effects AuditMode (RW), DeployedMode := 0, SetupMode := 1,
+    SecureBoot := 0 (the arrow from Deployed Mode runs round the left edge into the same arrow; this is the reading of the
+    picture, consistent with the text that deleting the PK leaves Deployed Mode); User to Audit, "AuditMode := 1", side
+    effects Delete PKpub, SetupMode := 1, SecureBoot := 0; Setup to User, "Enroll PKpub", side effects SetupMode := 0,
+    DeployedMode (RW); Setup to Audit, "AuditMode := 1", AuditMode (RO); Audit to Deployed, "Enroll PKpub", side effects
+    AuditMode := 0, DeployedMode := 1, SetupMode := 0. **There is no arrow out of Audit Mode except Enroll PKpub to
+    Deployed Mode, and none from Setup Mode to Deployed Mode.**
+  - **Figure 32.7 (authorization flow), 11 steps:** 1 Reset, 2 Key Store Initialized, 3 "UEFI application validated?": Yes to
+    4 Start UEFI application, No to 5 "UEFI application approved?": Yes to 6 signature added to database then 4; No to 7 Go to
+    next boot option (back to 3); Defer to 8 application hash passed in the system configuration table then 7. After 4: 9 "OS
+    app validates UEFI application?": Yes to 10 signature database updated, No skips it; both reach 11 End. This matches the
+    32.5.3.3 text; the figure adds nothing new to the hash and signature rules.
 - **32.5.1, exact:** an `EFI_CERT_X509_SHA*` entry forbids an image if any of: timestamps unsupported; revocation time 0; the
   timestamp does not verify against `dbt` **and** `dbx`; revocation time <= timestamp time. Rescue needs a timestamp authorised
   by `dbt`, strictly before the revocation time, and no other dbx entry forbidding the image. "A signed, untimestamped image is
