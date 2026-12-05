@@ -36,7 +36,7 @@ assert_eq!(
 ```
 
 The command line (`sbkit-cli/`, a separate crate that uses `efikit` and `pekit`; see `sbkit-cli/README.md`). `check` takes a PE
-image or a digest, `db` and `dbx` dumps and an SbatLevel payload and prints every step as text or JSON; it verifies no
+image or a digest, `db` and `dbx` dumps and an `SbatLevel` payload and prints every step as text or JSON; it verifies no
 signature and no chain:
 
 ```text
