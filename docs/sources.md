@@ -31,16 +31,16 @@ which). Condensed pass reports are in the shared notes folder
 | Source | Used for | State |
 |---|---|---|
 | UEFI 2.11, `uefi:uefi-2.11` (current) §32.5.3.3 Authorization Process | `sb.dbx.*`, `sb.db.*`, `sb.sig.multi`: db must hold the image hash or a certificate that verifies a signature; verification must not succeed if dbx holds (A) an `EFI_CERT_SHA256` entry with the image's SHA-256, (B) an `EFI_CERT_X509_SHA256/384/512` entry matching the To-Be-Signed hash of any certificate in the signing chain, (C) an `EFI_CERT_X509` entry with the same Issuer, Serial Number and To-Be-Signed hash as any chain certificate; several signatures are allowed, one match in db suffices if neither the image hash nor any present signature is in dbx | **In primarysource, read** (coordinator re-read of the sqlite section, 2026-12-05) |
-| UEFI 2.11 §32.5.1 (overview, last paragraph) | `sb.dbx.x509-sha.time`: RFC 3161 timestamps, `dbt`, `TimeOfRevocation` | In primarysource, **reported**, re-read before building |
+| UEFI 2.11 §32.5.1 (overview, last paragraph) | `sb.dbx.x509-sha.time`: RFC 3161 timestamps, `dbt`, `TimeOfRevocation` | In primarysource, **read** (verification pass, 2026-12-05) |
 | UEFI 2.11 §32.4.1.1 (title `EFI_SIGNATURE_DATA`, holds the list structures) | `sb.type.*`, `sb.dbx.*`: all signature type GUIDs, per-type `SignatureSize`, header size 0, `EFI_CERT_X509_SHA*` = hash plus 16-byte `EFI_TIME` | In primarysource. efikit already records this layout (`sig.*` rows); sbkit re-reads only the semantics |
-| UEFI 2.11 §32.2.2 to §32.2.4.3 | `sb.sig.select`: PE data-directory entry 5, `WIN_CERTIFICATE` types 0x0002, 0x0EF0, 0x0EF1, Table 32.4 (which certificate type is verified against which database type), chain-level match note, `EFI_CERT_TYPE_PKCS7_GUID` content is a DER PKCS #7 v1.5 SignedData | In primarysource, **reported** |
+| UEFI 2.11 §32.2.2 to §32.2.4.3 | `sb.sig.select`: PE data-directory entry 5, `WIN_CERTIFICATE` types 0x0002, 0x0EF0, 0x0EF1, Table 32.4 (which certificate type is verified against which database type), chain-level match note, `EFI_CERT_TYPE_PKCS7_GUID` content is a DER PKCS #7 v1.5 SignedData | In primarysource, **read** (verification pass, 2026-12-05) |
 | UEFI 2.11 §32.2.3 | the digest: **one sentence deferring to the Authenticode "Creating the PE Image Hash" section**; UEFI gives no algorithm | In primarysource, read via digest |
-| UEFI 2.11 §32.3 to §32.3.6, §3.3 | `sb.mode.*`: PK enrolment and clearing, Audit Mode, Deployed Mode, `SetupMode`, `SecureBoot`, `AuditMode`, `DeployedMode`, `SignatureSupport`, `VendorKeys`, `*Default` variables | In primarysource, **reported**; Figure 32.4 (mode state diagram) is an image and **unread** |
-| UEFI 2.11 §32.4.2, Table 32.5 | `sb.verdict.ieit`: Image Execution Information actions (`AUTH_UNTESTED`, `SIG_FAILED`, `SIG_PASSED`, `SIG_NOT_FOUND`, `SIG_FOUND`, `POLICY_FAILED`) | In primarysource, **reported**. The wording of `SIG_FAILED` and `SIG_FOUND` overlaps |
-| UEFI 2.11 §32.5.3, §32.7.1, §8.2.3, §8.2.5, §8.2.6 | `sb.update.*` (optional scope, D6): who signs what, time-based authenticated write, append and replace | In primarysource, **reported**; §32.5.3 garbled (above) |
-| UEFI 2.11 §37.4 (`EFI_PKCS7_VERIFY_PROTOCOL`) | the shape of the seam: `AllowedDb` takes only `EFI_CERT_X509` entries, `RevokedDb` fails on signer certificate at any chain level or on the content hash, `TimeStampDb` only decides a certificate in both | In primarysource, **reported** |
-| UEFI 2.11 §2.6.5 | algorithm minimums: SHA-256, sha256WithRSAEncryption, RSA-2048; "hash of the image binary in dbx shall be at least SHA-256" | In primarysource, **reported** |
-| PI 1.10 Vol 2 §12.9 (`EFI_SECURITY_ARCH_PROTOCOL`, `EFI_SECURITY2_ARCH_PROTOCOL`) | context only: where firmware calls the check | In primarysource (`uefi:pi-1.10-vol2§12.9`), **reported**, not read |
+| UEFI 2.11 §32.3 to §32.3.6, §3.3 | `sb.mode.*`: PK enrolment and clearing, Audit Mode, Deployed Mode, `SetupMode`, `SecureBoot`, `AuditMode`, `DeployedMode`, `SignatureSupport`, `VendorKeys`, `*Default` variables | In primarysource, **read** (verification pass, 2026-12-05); Figure 32.4 (mode state diagram) is an image and **unread** |
+| UEFI 2.11 §32.4.2, Table 32.5 | `sb.verdict.ieit`: Image Execution Information actions (`AUTH_UNTESTED`, `SIG_FAILED`, `SIG_PASSED`, `SIG_NOT_FOUND`, `SIG_FOUND`, `POLICY_FAILED`) | In primarysource, **read** (verification pass, 2026-12-05). The wording of `SIG_FAILED` and `SIG_FOUND` overlaps |
+| UEFI 2.11 §32.5.3, §32.7.1, §8.2.3, §8.2.5, §8.2.6 | `sb.update.*` (optional scope, D6): who signs what, time-based authenticated write, append and replace | In primarysource, **read** (verification pass, 2026-12-05); §32.5.3 garbled (above) |
+| UEFI 2.11 §37.4 (`EFI_PKCS7_VERIFY_PROTOCOL`) | the shape of the seam: `AllowedDb` takes only `EFI_CERT_X509` entries, `RevokedDb` fails on signer certificate at any chain level or on the content hash, `TimeStampDb` only decides a certificate in both | In primarysource, **read** (verification pass, 2026-12-05) |
+| UEFI 2.11 §2.6.5 | algorithm minimums: SHA-256, sha256WithRSAEncryption, RSA-2048; "hash of the image binary in dbx shall be at least SHA-256" | In primarysource, **read** (verification pass, 2026-12-05) |
+| PI 1.10 Vol 2 §12.9 (`EFI_SECURITY_ARCH_PROTOCOL`, `EFI_SECURITY2_ARCH_PROTOCOL`) | context only: where firmware calls the check | In primarysource (`uefi:pi-1.10-vol2§12.9`), **read** (verification pass) |
 | Microsoft *Windows Authenticode Portable Executable Signature Format*, v1.0, 21 March 2008, `D:\reference\msdocs`, doc `authenticode-pe` (flagged historical) | the Authenticode profile of PKCS #7 (SpcIndirectDataContent, SignerInfo, timestamps), "Calculating the PE Image Hash"; what UEFI §32.2.3 and §32.5.3.3 defer to | **On disk** (msdocs index); not in `openspecs`. Pekit and signeddata own the details; sbkit consumes a digest and a verified signer |
 | Microsoft *PE Format*, `D:\reference\msdocs`, doc `pe-format` (current): attribute certificate table, Appendix A hash | the certificate table that carries the signatures | **On disk**; owned by `pekit` |
 | RFC 5280 (X.509 profile; updated by 6818, 8398, 8399, 9549, 9598, 9608, 9618, 9925, 10007), RFC 5652 (CMS, STD 70), RFC 2315 (PKCS #7 v1.5, informational), RFC 3161 (timestamp protocol, updated by 5816), RFC 5754 (SHA-2 with CMS), RFC 8017 (PKCS #1 v2.2) | chain, signature and timestamp semantics that sit **behind the seam**; the OIDs that pick the digest | In primarysource (`rfc_*`), status read with `rfc_info` in M0. sbkit implements none of them |
@@ -54,7 +54,7 @@ which). Condensed pass reports are in the shared notes folder
 | UEFI Forum / Linux kernel documentation of Secure Boot | | **Not found** (no kernel docs page surfaced; `kernel_lockdown(7)` is a man page, unread) |
 | MS-DSDI, other `[MS-*]` on Secure Boot or Authenticode | | **Not found** in `D:\reference\openspecs`; the only Secure Boot hit is [MS-HGSA] 2.2.2.13 (a GUID table for host attestation), not policy |
 | A signed shim or boot manager binary | `sb.real.shim` | **Not found** (candidates: a distribution shim package, `rhboot/shim-review`; not looked at) |
-| `EFI_TIME` structure (UEFI chapter 8, time services) | the 16-byte layout inside `EFI_CERT_X509_SHA*` | In primarysource but **not read in M0**; efikit derived the 16 bytes from the sizes and marks `sig.x509-hash` as needing a real dbx |
+| `EFI_TIME` structure (UEFI chapter 8, time services) | the 16-byte layout inside `EFI_CERT_X509_SHA*` | In primarysource, **read** in the verification pass: defined in §8.3.1 (Time Services, `GetTime`), fields Year u16, Month, Day, Hour, Minute, Second, Pad1 (u8 each), Nanosecond u32, TimeZone i16, Daylight u8, Pad2 u8; 16 bytes **by the field list** (the text states no size and no pack); consistent with the 16+48/64/80 sizes in §32.4.1.1. `efikit` `sig.x509-hash` still needs a real dbx to confirm on real data |
 
 ## What UEFI says and does not say (reported; the policy sbkit may and may not claim)
 
@@ -112,3 +112,61 @@ without it. Licence notes are what was visible, not legal advice.
 | 7 | UEFI 2.11 figures | Figures 32.4 (mode transitions) and 32.7 (authorization flow) are images; a text transcription or an image-capable read | a few KB | `sb.mode.transitions` (the diagram is the only complete statement of the transitions) |
 | 8 | Test binaries | a signed shim from a distribution package (and a Windows boot manager if licensing allows), the matching `db` and `dbx` bytes, supplied by the owner | 1 to 3 MB per image | `sb.real.shim` (and the end-to-end acceptance row) |
 | 9 | A Rust PKCS #7 verifier | not a collection: a crate (a `signeddata` Rust sibling, or a thin module in a companion crate) that verifies an Authenticode SignedData and returns the signer chain. **No such crate exists**, so sbkit's own tests use a fake behind the trait and no real signature is verified in Rust | n/a | `sb.real.shim` and the real-image half of `sb.db.cert-match`; the policy rows do not wait for it |
+
+## Verification pass (2026-12-05, six read-only agents; notes in `verify-1` to `verify-6` in the shared notes folder)
+
+Every "reported" row above was re-read from the index (the `uefi_*` tools were not loaded, so `D:\reference\uefi\index.sqlite`
+was read directly; msdocs likewise). Results that change or add to what the rows say:
+
+- **GUIDs and sizes:** every signature type GUID and `SignatureSize` in §32.4.1.1 agrees with `efikit`'s `sig.rs` table.
+  Only `EFI_CERT_SHA1_GUID` lacks a stated header size. `EFI_CERT_X509_SM3` prints 16+32; the structure implies 16+48.
+- **Figures 32.4, 32.6 and 32.7 are not stored locally** (no image file under `D:\reference`). The HTML names
+  `_images/Secure_Boot_and_Driver_Signing-5.png` (32.4), `-7.png` (32.6) and `-8.png` (32.7); the upstream URL is inferred
+  (`https://uefi.org/specs/UEFI/2.11/_images/...`) and **unfetched**. The 32.7 steps are in the 32.5.3.3 text; the 32.4 edges
+  are not, so `sb.mode.transitions` stays blocked. The "truncated diagram" in 32.5.3 is Figure 32.6.
+- **32.5.1, exact:** an `EFI_CERT_X509_SHA*` entry forbids an image if any of: timestamps unsupported; revocation time 0; the
+  timestamp does not verify against `dbt` **and** `dbx`; revocation time <= timestamp time. Rescue needs a timestamp authorised
+  by `dbt`, strictly before the revocation time, and no other dbx entry forbidding the image. "A signed, untimestamped image is
+  forbidden" is a reading under the third condition, not explicit text.
+- **Table 32.5 gap:** every action except `AUTH_UNTESTED` (0, "no certificates") requires at least one certificate, so an
+  unsigned image matched by a db hash has **no stated action**; with `AuditMode` 0 an image not in db is not started (32.4.2).
+- **Modes (32.3, 3.3):** "Setup Mode" is `SetupMode` 1 and `AuditMode` 0 and `DeployedMode` 0; Audit Mode has `SetupMode` 1 but is
+  not "Setup Mode". Deployed Mode is left by a platform method **or by deleting the PK**. `SecureBoot` must be 0 at initialisation
+  in Setup and Audit Mode; "Setup Mode never enforces" is this project's inference. `VendorKeys` is 0 if anyone but the vendor
+  modified the policy variables.
+- **`AUTHENTICATION_2` versus `_3`:** `_2` is normative (8.2.3, 3.3, 3.4.1, and 32.3.1's text). The `_3` mentions in 32.3.1, 32.3.5,
+  32.5.3, 32.6.3 and one sentence of 3.3 are cross-reference defects whose anchor targets 8.2.5. sbkit implements `_2` only.
+- **Authenticated write (8.2.3, 8.2.6):** digest input order VariableName (no NUL), VendorGuid, Attributes, TimeStamp, new data;
+  whether `Attributes` includes the `APPEND_WRITE` bit is **not stated** (open until the edk2 source is collected). PK and KEK
+  writes must be signed **with** the current PK (not a chain); db, dbx, dbt, dbr chain to a KEK or are signed with the PK;
+  `OsRecovery*` chain to dbr or KEK or are signed with the PK. In Setup Mode on a policy variable the signature and authority
+  checks count as passed, the format and timestamp checks still apply. `APPEND_WRITE` turns the timestamp check off (all-zero
+  time allowed; the stored time advances only if later); duplicate signature data in a db-GUID variable is skipped without error.
+- **37.4:** `AllowedDb` recognises `EFI_CERT_X509_GUID` only; `RevokedDb` holds certificates and hashes and says nothing of
+  `EFI_CERT_X509_SHA*`; `TimeStampDb` matters only for a certificate in both; matches may occur at any chain level; loop over all
+  hash types because a revocation by another algorithm is otherwise missed. Status codes `EFI_SECURITY_VIOLATION`,
+  `EFI_COMPROMISED_DATA`, `EFI_ABORTED`, `EFI_UNSUPPORTED` (malformed buffer) are UEFI's; sbkit's own "verifier lacks the
+  capability" must stay a different value.
+- **Device database:** `dbdev` (printed `devdb` in one define) lives under `EFI_DEVICE_SECURITY_DATABASE_GUID`, outside the
+  image path; out of scope. PI Vol 2 12.9: `FileAuthentication` returns `EFI_SECURITY_VIOLATION` (deferred) or `EFI_ACCESS_DENIED`
+  (never); PI Vol 3 3.2.1.2 (signed firmware volumes) is unrelated to db and dbx.
+- **Authenticode (2008, historical) and PE (2026, current):** the profile has exactly one `SignerInfo`; the image digest sits in
+  `SpcIndirectDataContent`'s `DigestInfo` and its algorithm appears in three places that must agree; the **2008 document allows only
+  SHA-1 and MD5 and neither document names SHA-256**; the countersignature is PKCS #9 (RFC 3161 tokens are not described);
+  certificate rules (code-signing EKU, trusted root, validity or timestamp, lifetime EKU 1.3.6.1.4.1.311.10.3.13) are
+  `WinVerifyTrust` policy, not UEFI's; neither document mentions UEFI or nested signatures. The two texts **conflict** on trailing
+  data (2008 step 14 hashes it, the 2026 Appendix A does not; `pekit` measured real files in favour of 2008 and `sbkit-cli` follows
+  `pekit`'s default), header coverage, section order, the meaning of `dwLength`, and debug-data placement. 0x0EF0 and 0x0EF1 are
+  absent from the PE page: UEFI is their only source.
+- **Standards behind the seam:** RFC 5280 (§4.1.2.2: issuer plus serial identify a unique certificate; §6.1 validates against
+  the current time unless the implementation supports a past time), RFC 5652 (§5.6: key selection and path validation are outside
+  CMS; §11.3 signing time; §11.4 countersignature), RFC 2315 (§9.1 SignedData v1.5), RFC 3161 (§2.4.2 has 2 verified errata: read
+  them before building the timestamp rows), RFC 5754 §2 (SHA-224/256/384/512 OIDs; SHA-1's OID is in RFC 3370, unverified), RFC 8017
+  §8.2.2; all current. FIPS 180-4 §1 (sizes), §5.3 (initial values), §4.2 (constants) are read; it has **no test vectors** beyond
+  the "abc" padding example (CAVP is outside the corpus). No SM3 text exists in any NIST document in the corpus.
+- **Other corpora (swept):** nothing closes a "not found" row. Marginal context: `tianocore` `ovmfpkg/qemu_pv_vars` §1.4 (shows
+  `DBXUpdate-<date>.x64.bin` and the `secureboot_objects` path: vector provenance), `variablepolicylib/readme` §2.1
+  (`DisableVariablePolicy`), `cryptopkg/readme` §4.3 (names edk2's `AuthenticodeVerify`); `ms-dha` §3.2.5.1.1.2 and
+  `ms-hgsa` §2.2.2.13 are host attestation, not policy; `man` has `kernel_lockdown(7)` only, no mokutil, sbsign or pesign.
+  `primarysource` serves rfc, nist, usb, bluetooth, gm, itu, iso, sae; there is **no** uefi, msdocs, msos or edk2 tool in
+  this session, so those corpora are read through their sqlite indexes.

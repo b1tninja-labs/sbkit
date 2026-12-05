@@ -23,4 +23,4 @@ fn enrolling_pk_in_setup_mode_enters_user_mode() {}
 
 #[test]
 #[ignore = "sb.mode.transitions: open"]
-fn deployed_mode_is_left_only_by_platform_method() {}
+fn deployed_mode_is_left_by_platform_method_or_pk_deletion() {}
