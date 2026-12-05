@@ -1,9 +1,10 @@
 # Publishing to crates.io
 
-Prepared 2026-12-05, from the template in rdpkit's local branch (`.github/workflows/release.yml`, `docs/publishing.md`).
-**Nothing here has been run.** `publish = false` is still set in `Cargo.toml`, no GitHub repository exists for sbkit
-(the owner has not decided on one), no `v*` tag exists, and `cargo publish` was never run, not even as a dry run. The
-`repository` URL in `Cargo.toml` is the intended home under `b1tninja-labs`, **not a repository that exists**.
+Prepared 2026-12-05 from the template in rdpkit's `release.yml` and `publishing.md`. On the owner's word in chat on
+2026-12-05 ("go ahead", for the "hash and SBAT only" 0.1.0) the public repository `b1tninja-labs/sbkit` was created, the
+`release` environment set up, and the crates published with the owner's cargo token (never read by an agent). No `v*`
+tag has been pushed; a tag push triggers `release.yml`. The crates.io Trusted Publisher entry is **not** set up yet (a
+browser step the owner does).
 
 Trusted Publishing facts are as rdpkit's note records them from <https://crates.io/docs/trusted-publishing> (read there on
 2026-12-05; RFC 3691 is the design). Re-read that page before relying on a detail.
