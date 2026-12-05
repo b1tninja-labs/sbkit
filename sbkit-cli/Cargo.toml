@@ -1,0 +1,26 @@
+[package]
+name = "sbkit-cli"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Command-line front end of sbkit: is an image digest in a dbx dump, and does a .sbat section fall below an SbatLevel payload."
+license = "Apache-2.0"
+# Same rule as the library: publishing is the owner's decision (ROADMAP.md).
+publish = false
+
+[[bin]]
+name = "sbkit-cli"
+path = "src/main.rs"
+
+[dependencies]
+sbkit = { path = ".." }
+# Why: the signature-list parser is efikit's job (sbkit takes parsed entries, ROADMAP.md D3). Path dependency, no registry.
+efikit = { path = "../../efikit" }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }

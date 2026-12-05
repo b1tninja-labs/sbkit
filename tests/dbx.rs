@@ -1,13 +1,37 @@
-//! Stubs for the `dbx` group of rows in ROADMAP.md. Every test is `#[ignore]` until its row is built;
-//! the ignore reason names the row id. Do not delete a stub: fill it in.
+//! Row `sb.dbx.hash` (built) and the dbx rows still open (stubs below). UEFI 2.11 32.5.3.3: when dbx holds the image's
+//! SHA-256 the image must not be authorised, whatever db says. Entries are hand-built patterns.
+
+use sbkit::hash::{Decision, HashAlg, HashEntry, decide};
 
 #[test]
-#[ignore = "sb.dbx.hash: open"]
-fn image_hash_in_dbx_beats_db_match() {}
+fn image_hash_in_dbx_beats_db_match() {
+    let d = [0x42u8; 32];
+    let db = [HashEntry::new([1; 16], HashAlg::Sha256, &d).unwrap()];
+    let dbx = [
+        HashEntry::new([9; 16], HashAlg::Sha256, &[0u8; 32]).unwrap(),
+        HashEntry::new([2; 16], HashAlg::Sha256, &d).unwrap(),
+    ];
+    let r = decide(&db, &dbx, HashAlg::Sha256, &d);
+    let Decision::Forbidden(hit) = r else {
+        panic!("dbx must win, got {r:?}")
+    };
+    assert_eq!((hit.index, hit.owner), (1, [2; 16]));
+}
 
 #[test]
-#[ignore = "sb.dbx.hash: open"]
-fn absent_from_dbx_is_not_forbidden() {}
+fn absent_from_dbx_is_not_forbidden() {
+    let d = [0x42u8; 32];
+    let other = [0x43u8; 32];
+    let dbx = [HashEntry::new([2; 16], HashAlg::Sha256, &other).unwrap()];
+    // Not in db either: NotFound, which leaves the signature path open.
+    assert_eq!(decide(&[], &dbx, HashAlg::Sha256, &d), Decision::NotFound);
+    // In db and not in dbx: Allowed.
+    let db = [HashEntry::new([1; 16], HashAlg::Sha256, &d).unwrap()];
+    assert!(matches!(
+        decide(&db, &dbx, HashAlg::Sha256, &d),
+        Decision::Allowed(_)
+    ));
+}
 
 #[test]
 #[ignore = "sb.dbx.other-hashes: open"]

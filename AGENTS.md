@@ -26,7 +26,7 @@ Run these from this directory; all four must pass before a change is done.
 `PLAN.md` is the scope. `ROADMAP.md` is the obligation matrix (`Status | Obligation | Anchor | Test`, grammar read by
 `projecthub sync`) and holds owner decisions D1 to D8 with the default each row set is written to. `docs/sources.md`
 lists every source with its state (in primarysource with ref, on disk, web-read only, not found) and the collections the
-owner still has to add. Every roadmap row is `[open]`; its test names are `#[ignore]` stubs under `tests/` whose ignore
+owner still has to add. Four rows are `[ok]` (the first slice); the rest are `[open]`, and their test names are `#[ignore]` stubs under `tests/` whose ignore
 reason is the row id. Fill a stub in, never delete it.
 
 ## More invariants
@@ -44,3 +44,10 @@ reason is the row id. Fill a stub in, never delete it.
   BSD-2-Clause-Patent; the `fwupd/dbx-firmware` `COPYING` has its own terms).
 - Not registered in `PORTFOLIO.md` or `projecthub`; the coordinator does that. No GitHub repository exists; do not
   create one, push or change visibility without the owner's word.
+
+## The first slice and the CLI
+
+`src/hash.rs` (digest lookups, dbx wins) and `src/sbat.rs` (SBAT parse and compare) are built. `sbkit-cli/` is a separate
+crate with its own `Cargo.lock`; it depends on `efikit` by path to read signature lists, which the library does not.
+Run the four gates in both directories. `cargo package --list` is the check for what would ship (list only; never run
+`cargo publish`); the CLI crate is not part of the package.

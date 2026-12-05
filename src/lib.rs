@@ -1,4 +1,10 @@
-//! Secure Boot policy evaluation: whether a signed image is allowed by given db, dbx, KEK, PK and SBAT data, and why; computation only, no firmware access
+#![doc = include_str!("../README.md")]
+#![no_std]
+
+extern crate alloc;
+
+pub mod hash;
+pub mod sbat;
 
 /// The name of this crate, as Cargo knows it.
 #[must_use]
