@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.1.0 (unreleased, not published)
+## 0.1.0 (first release: digest lookup and SBAT only)
+
+This release verifies no signature and no certificate; see the README.
 
 - M0 (2026-12-05): sources, roadmap and owner decisions (`docs/sources.md`, `ROADMAP.md`).
 - First slice: image-digest lookups in `db` and `dbx` with `dbx` winning (`sb.db.hash`, `sb.dbx.hash`) and the SBAT

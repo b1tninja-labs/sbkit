@@ -1,16 +1,20 @@
 # sbkit
 
-Secure Boot policy evaluation: whether a signed image is allowed by given db, dbx, KEK, PK and SBAT data, and why;
-computation only, no firmware access. Sans-I/O, `no_std` with `alloc`, no dependencies, no `unsafe`.
+Secure Boot checks as pure computation: no firmware access, no file I/O, `no_std` with `alloc`, no dependencies, no `unsafe`.
 
-Status: **pre-MVP, version 0.1.0, not published** (`publish = false`). Only text-only checks exist so far: image-digest
-lookups in `db` and `dbx`, and the SBAT generation comparison. Certificate chains, PKCS #7 and the timestamp rules are
-planned and open; `ROADMAP.md` lists every row with its status, `docs/sources.md` the sources and what is unread.
+**Version 0.1.0 does exactly two things:**
 
-The crate reads no file and computes no digest. The caller parses the databases (for example with `efikit`),
-computes the Authenticode digest (for example with `pekit`) and passes both in. It models the policy UEFI 2.11
-describes (32.5.3.3: `dbx` always wins) and does not claim to reproduce any one firmware. SBAT is shim's mechanism, not
-UEFI's.
+1. **Digest lookup.** Given an image digest and the hash entries of `db` and `dbx` (UEFI 2.11 32.5.3.3), say whether `dbx`
+   holds it (forbidden, and `dbx` wins over `db`), `db` holds it, or neither, and which entry matched.
+2. **SBAT.** Parse an image's `.sbat` section and an `SbatLevel` payload and say whether any component's generation falls
+   below the level, as shim does (shim's rule, not UEFI's).
+
+**It does not:** verify any signature (no PKCS #7, no Authenticode), build or check any certificate chain, match
+`EFI_CERT_X509` or `EFI_CERT_X509_SHA*` entries, read timestamps, or compute a digest. So it can never tell you that a
+signed image would be *allowed*; at most that its digest is in `db` and not in `dbx`. The caller parses the databases (for
+example with `efikit`) and computes the Authenticode digest (for example with `pekit`) and passes them in. Certificate,
+chain and verdict rows are planned and open in `ROADMAP.md` (4 of 35 rows are done); `docs/sources.md` lists the sources.
+It models the UEFI policy and does not claim to reproduce any one firmware.
 
 ## Use
 
