@@ -174,3 +174,102 @@ pub fn evaluate<'a>(image: &[ImageEntry<'a>], level: &[LevelEntry<'_>]) -> Verdi
     }
     Verdict::Pass
 }
+
+/// Which loader is verifying an image that has no `.sbat` section.
+///
+/// shim's `verify_sbat_section` (`pe.c`, 70f6c63f) decides by the global `in_protocol`, which is 1 while shim verifies a
+/// buffer for someone else: `shim_verify` (the shim-lock protocol's `Verify`, `verify.c`) and the loader protocol's
+/// image load (`loader-proto.c`). It is 0 when shim itself loads the next stage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoaderKind {
+    /// shim loading the next-stage image itself (`in_protocol == 0`): SBAT is mandatory.
+    Shim,
+    /// An image outside shim verified through the shim-lock protocol (`in_protocol == 1`): SBAT is optional.
+    ShimLockProtocol,
+}
+
+/// The result of [`evaluate_missing_section`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissingSection {
+    /// shim returns `EFI_SUCCESS`: the image is not SBAT-revoked.
+    Accepted,
+    /// shim returns `EFI_SECURITY_VIOLATION`.
+    Refused,
+}
+
+/// The rule of `verify_sbat_section` (`pe.c`) for an image with no usable `.sbat` section (no section, or one of size
+/// zero: shim tests `SBATBase == NULL || SBATSize == 0`).
+///
+/// An empty `level` (shim's `list_empty(&sbat_var)`) accepts the image whatever the loader. Note that the header row
+/// `sbat,1,<datestamp>` is an ordinary entry, so a level holding only the header is **not** empty and refuses under
+/// [`LoaderKind::Shim`]. With a non-empty level the loader decides: [`LoaderKind::Shim`] refuses,
+/// [`LoaderKind::ShimLockProtocol`] accepts (the source comment says SBAT is mandatory for binaries loaded by shim but
+/// optional for those verified through the protocol). Not modelled: with Secure Boot off `shim_verify` returns before
+/// any SBAT check.
+#[must_use]
+pub fn evaluate_missing_section(level: &[LevelEntry<'_>], loader: LoaderKind) -> MissingSection {
+    if level.is_empty() {
+        return MissingSection::Accepted;
+    }
+    match loader {
+        LoaderKind::Shim => MissingSection::Refused,
+        LoaderKind::ShimLockProtocol => MissingSection::Accepted,
+    }
+}
+
+/// The `SbatPolicy` values shim reads from its `SbatPolicy` variable (`POLICY_*` in `include/sbat.h`; read by
+/// `set_sbat_uefi_variable` in `sbat.c`). sbkit does not execute the policy: the caller says which one applied.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SbatPolicy {
+    /// `POLICY_LATEST` (1): apply the shim build's latest revocation payload.
+    Latest,
+    /// `POLICY_AUTOMATIC` (2): apply the automatic payload (also the default when the variable is unreadable).
+    Automatic,
+    /// `POLICY_RESET` (3): reset to the original payload; shim refuses this while Secure Boot is on and uses the
+    /// automatic payload instead.
+    Reset,
+}
+
+impl SbatPolicy {
+    /// The byte shim stores for this policy.
+    #[must_use]
+    pub const fn to_byte(self) -> u8 {
+        match self {
+            SbatPolicy::Latest => 1,
+            SbatPolicy::Automatic => 2,
+            SbatPolicy::Reset => 3,
+        }
+    }
+
+    /// The policy for a stored byte, or `None` for any other value, including shim's internal `POLICY_NOTREAD` (255).
+    /// shim treats an unrecognised value as invalid: automatic under Secure Boot, a reset otherwise.
+    #[must_use]
+    pub const fn from_byte(byte: u8) -> Option<SbatPolicy> {
+        match byte {
+            1 => Some(SbatPolicy::Latest),
+            2 => Some(SbatPolicy::Automatic),
+            3 => Some(SbatPolicy::Reset),
+            _ => None,
+        }
+    }
+}
+
+/// The datestamp of `SBAT_VAR_ORIGINAL` (`include/sbat_var_defs.h`): the payload `sbat,1,2021030218` with no
+/// revocations.
+pub const ORIGINAL_DATESTAMP: &str = "2021030218";
+
+/// The header datestamp (`YYYYMMDDCC`) of an `SbatLevel` payload: the third column of its first row, when that row's
+/// component is `sbat` (shim's `preserve_sbat_uefi_variable` requires the variable to start with `sbat,` and reads its
+/// third field).
+///
+/// This is only exposed, not validated: shim does not check that it is ten digits. It compares only the first ten
+/// bytes of two datestamps with `strncmp` (the length of `SBAT_VAR_ORIGINAL_DATE`) and never replaces a payload with
+/// one that is not newer.
+#[must_use]
+pub fn datestamp<'a>(level: &[LevelEntry<'a>]) -> Option<&'a str> {
+    let first = level.first()?;
+    if first.component != "sbat" {
+        return None;
+    }
+    first.datestamp
+}
