@@ -8,6 +8,7 @@ pub mod ieit;
 pub mod mode;
 pub mod sbat;
 pub mod seam;
+pub mod types;
 
 /// The name of this crate, as Cargo knows it.
 #[must_use]
