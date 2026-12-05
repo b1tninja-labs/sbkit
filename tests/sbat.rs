@@ -3,7 +3,10 @@
 //! below is the October 2026 entry of `SbatLevel_Variable.txt`; the image row is the grub example of `SBAT.md`.
 //! Unverified against shim: quoting and empty tokens inside `strntoken` (not read); this crate refuses empty fields.
 
-use sbkit::sbat::{Error, GENERATION_MAX, Verdict, evaluate, parse_image, parse_level};
+use sbkit::sbat::{
+    Error, GENERATION_MAX, LoaderKind, MissingSection, ORIGINAL_DATESTAMP, SbatPolicy, Verdict,
+    datestamp, evaluate, evaluate_missing_section, parse_image, parse_level,
+};
 
 const LEVEL: &[u8] = b"sbat,1,2026102600\nshim,4\ngrub,7\nfwupd-efi,2\n";
 const GRUB_IMAGE: &[u8] = b"sbat,1,SBAT Version,sbat,1,https://github.com/rhboot/shim/blob/main/SBAT.md\ngrub,1,Free Software Foundation,grub,2.04,https://www.gnu.org/software/grub/\n";
@@ -131,21 +134,111 @@ fn overlong_generation_is_refused() {
 }
 
 #[test]
-#[ignore = "sb.sbat.missing-section: open"]
-fn missing_section_with_nonempty_level_by_loader_kind() {}
+fn missing_section_with_nonempty_level_by_loader_kind() {
+    // pe.c verify_sbat_section: `return in_protocol ? EFI_SUCCESS : EFI_SECURITY_VIOLATION;`
+    let level = parse_level(LEVEL).unwrap();
+    assert_eq!(
+        evaluate_missing_section(&level, LoaderKind::Shim),
+        MissingSection::Refused
+    );
+    assert_eq!(
+        evaluate_missing_section(&level, LoaderKind::ShimLockProtocol),
+        MissingSection::Accepted
+    );
+    // The header row is an ordinary entry, so a header-only level is not empty to shim (`list_empty`).
+    let header_only = parse_level(b"sbat,1,2021030218\n").unwrap();
+    assert_eq!(
+        evaluate_missing_section(&header_only, LoaderKind::Shim),
+        MissingSection::Refused
+    );
+}
 
 #[test]
-#[ignore = "sb.sbat.missing-section: open"]
-fn empty_level_accepts_a_missing_section() {}
+fn empty_level_accepts_a_missing_section() {
+    // pe.c: `if (list_empty(&sbat_var)) return EFI_SUCCESS;` comes before the missing-section test.
+    for loader in [LoaderKind::Shim, LoaderKind::ShimLockProtocol] {
+        assert_eq!(
+            evaluate_missing_section(&[], loader),
+            MissingSection::Accepted
+        );
+    }
+}
+
+// Entries of SbatLevel_Variable.txt at rhboot/shim 70f6c63f (BSD-2-Clause-Patent), as the variable payload.
+const LEVEL_ORIGINAL: &[u8] = b"sbat,1,2021030218\n";
+const LEVEL_2024_04: &[u8] = b"sbat,1,2024040900\nshim,4\ngrub,4\ngrub.peimage,2\n";
+const LEVEL_2026_10: &[u8] = b"sbat,1,2026102600\nshim,4\ngrub,7\nfwupd-efi,2\n";
 
 #[test]
-#[ignore = "sb.sbat.level-payload: open"]
-fn level_payload_header_carries_the_datestamp() {}
+fn level_payload_header_carries_the_datestamp() {
+    let level = parse_level(LEVEL_2024_04).unwrap();
+    assert_eq!(level[0].component, "sbat");
+    assert_eq!(level[0].generation, "1");
+    assert_eq!(datestamp(&level), Some("2024040900"));
+    assert_eq!(
+        datestamp(&parse_level(LEVEL_ORIGINAL).unwrap()),
+        Some(ORIGINAL_DATESTAMP)
+    );
+    // Not validated: shim does not check the shape, so neither do we.
+    assert_eq!(datestamp(&parse_level(b"sbat,1,x\n").unwrap()), Some("x"));
+    // Only a first row named `sbat` carries one (preserve_sbat_uefi_variable requires the "sbat," prefix).
+    assert_eq!(
+        datestamp(&parse_level(b"grub,2,2024040900\n").unwrap()),
+        None
+    );
+    assert_eq!(datestamp(&parse_level(b"sbat,1\n").unwrap()), None);
+    assert_eq!(datestamp(&[]), None);
+}
 
 #[test]
-#[ignore = "sb.sbat.level-payload: open"]
-fn policy_values_are_pinned() {}
+fn policy_values_are_pinned() {
+    // include/sbat.h: POLICY_LATEST 1, POLICY_AUTOMATIC 2, POLICY_RESET 3, POLICY_NOTREAD 255.
+    assert_eq!(SbatPolicy::Latest.to_byte(), 1);
+    assert_eq!(SbatPolicy::Automatic.to_byte(), 2);
+    assert_eq!(SbatPolicy::Reset.to_byte(), 3);
+    for p in [SbatPolicy::Latest, SbatPolicy::Automatic, SbatPolicy::Reset] {
+        assert_eq!(SbatPolicy::from_byte(p.to_byte()), Some(p));
+    }
+    for other in [0, 4, 254, 255] {
+        assert_eq!(SbatPolicy::from_byte(other), None);
+    }
+}
 
 #[test]
-#[ignore = "sb.sbat.level-payload: open"]
-fn level_history_entries_parse() {}
+fn level_history_entries_parse() {
+    // The original, a mid-history entry with a dotted component name, and the newest.
+    let original = parse_level(LEVEL_ORIGINAL).unwrap();
+    assert_eq!(original.len(), 1);
+    assert_eq!(datestamp(&original), Some("2021030218"));
+
+    let mid = parse_level(LEVEL_2024_04).unwrap();
+    let names: Vec<_> = mid.iter().map(|e| (e.component, e.generation)).collect();
+    assert_eq!(
+        names,
+        [
+            ("sbat", "1"),
+            ("shim", "4"),
+            ("grub", "4"),
+            ("grub.peimage", "2")
+        ]
+    );
+    assert_eq!(datestamp(&mid), Some("2024040900"));
+
+    let newest = parse_level(LEVEL_2026_10).unwrap();
+    assert_eq!(newest.len(), 4);
+    assert_eq!(newest[3].component, "fwupd-efi");
+    assert_eq!(datestamp(&newest), Some("2026102600"));
+
+    // The payloads drive the comparison: grub generation 4 passes the 2024 entry and is revoked by the 2026 one.
+    let image = parse_image(b"grub,4,a,b,c,d\n").unwrap();
+    assert_eq!(evaluate(&image, &mid), Verdict::Pass);
+    assert_eq!(
+        evaluate(&image, &newest),
+        Verdict::Revoked {
+            component: "grub",
+            image: 4,
+            level: 7
+        }
+    );
+    assert_eq!(evaluate(&image, &original), Verdict::Pass);
+}
