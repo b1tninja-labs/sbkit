@@ -1,0 +1,17 @@
+[package]
+name = "sbkit"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Secure Boot policy evaluation: whether a signed image is allowed by given db, dbx, KEK, PK and SBAT data, and why; computation only, no firmware access"
+license = "Apache-2.0"
+readme = "README.md"
+publish = false # remove once the name is confirmed free: python names.py --crates sbkit
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
