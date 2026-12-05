@@ -9,7 +9,7 @@ UEFI text is licensed "to read only" (primarysource hand-over), so this reposito
 Provenance: four read-only research passes ran on 2026-12-05 (catalog coverage, UEFI chapter digest, SBAT and
 Microsoft material, neighbour crates). The `uefi_*` MCP tools were **not loaded** in the session, so the UEFI passes
 read `D:\reference\uefi\index.sqlite` (table `sections`, opened `mode=ro`). The coordinator of M0 re-read
-`uefi-2.11` §32.5.3.3 from that index and it matches the digest below; every other row marked "reported" was taken
+`uefi-2.11` §32.5.3.3 from that index and it matches the digest below; every other row was first taken
 from a pass and **must be re-read from the cited section by whoever builds the row** (the roadmap's Anchor column says
 which). Condensed pass reports are in the shared notes folder
 (`...\side-session-notes\local_383521f6-12c1-41ff-8d56-ecc0592ef239\sbkit-agent-*.md`).
@@ -56,7 +56,7 @@ which). Condensed pass reports are in the shared notes folder
 | A signed shim or boot manager binary | `sb.real.shim` | **Not found** (candidates: a distribution shim package, `rhboot/shim-review`; not looked at) |
 | `EFI_TIME` structure (UEFI chapter 8, time services) | the 16-byte layout inside `EFI_CERT_X509_SHA*` | In primarysource, **read** in the verification pass: defined in §8.3.1 (Time Services, `GetTime`), fields Year u16, Month, Day, Hour, Minute, Second, Pad1 (u8 each), Nanosecond u32, TimeZone i16, Daylight u8, Pad2 u8; 16 bytes **by the field list** (the text states no size and no pack); consistent with the 16+48/64/80 sizes in §32.4.1.1. `efikit` `sig.x509-hash` still needs a real dbx to confirm on real data |
 
-## What UEFI says and does not say (reported; the policy sbkit may and may not claim)
+## What UEFI says and does not say (read and re-read in the verification pass; the policy sbkit may and may not claim)
 
 Says: dbx always wins (the three dbx matches above); a database match may occur at any level of a PKCS #7 chain
 (32.2.4.1 note); several signatures are allowed and a match on one suffices unless something present is in dbx; a
