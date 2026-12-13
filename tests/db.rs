@@ -1,10 +1,34 @@
-//! Rows `sb.db.hash` (built) and `sb.db.cert-match` (stubs below). Entries are hand-built: UEFI 2.11 32.4.1.1 gives no
+//! Rows `sb.db.hash` and `sb.db.cert-match`. Entries are hand-built: UEFI 2.11 32.4.1.1 gives no
 //! test vector, so the digests are patterns, not captures of a real image.
 
+use sbkit::authorize::{CertMatch, cert_match};
 use sbkit::hash::{Decision, Error, HashAlg, HashEntry, decide};
+use sbkit::model::{CertEntry, Database, RevocationEntry, Time};
+use sbkit::seam::SignerResult;
 
 const OWNER_A: [u8; 16] = [0xA1; 16];
 const OWNER_B: [u8; 16] = [0xB2; 16];
+
+// Stand-ins for DER certificates: sbkit compares the bytes and parses none.
+const LEAF: &[u8] = &[0x30, 0x03, 0x02, 0x01, 0x01];
+const INTERMEDIATE: &[u8] = &[0x30, 0x03, 0x02, 0x01, 0x02];
+const ROOT: &[u8] = &[0x30, 0x03, 0x02, 0x01, 0x03];
+
+fn signer(chain: &[&[u8]]) -> SignerResult {
+    SignerResult {
+        signer_cert_der: chain.first().map(|c| c.to_vec()).unwrap_or_default(),
+        chain: chain.iter().map(|c| c.to_vec()).collect(),
+        verified_timestamp: None,
+        signed_alg: None,
+    }
+}
+
+fn certificates<'a>(certificates: &'a [CertEntry<'a>]) -> Database<'a> {
+    Database {
+        certificates,
+        ..Database::default()
+    }
+}
 
 #[test]
 fn sha256_digest_matches_sha256_entry() {
@@ -61,13 +85,108 @@ fn entry_owner_is_reported() {
 }
 
 #[test]
-#[ignore = "sb.db.cert-match: open"]
-fn signer_equal_to_x509_entry_authorises() {}
+fn signer_equal_to_x509_entry_authorises() {
+    let chain = signer(&[LEAF, INTERMEDIATE, ROOT]);
+    let entries = [CertEntry {
+        owner: OWNER_A,
+        der: LEAF,
+    }];
+    assert_eq!(
+        cert_match(&chain, &certificates(&entries)),
+        Some(CertMatch {
+            chain_index: 0,
+            entry: 0,
+            owner: OWNER_A
+        })
+    );
+    // The first chain certificate wins, whatever the order of the database.
+    let both = [
+        CertEntry {
+            owner: OWNER_B,
+            der: ROOT,
+        },
+        CertEntry {
+            owner: OWNER_A,
+            der: LEAF,
+        },
+    ];
+    assert_eq!(
+        cert_match(&chain, &certificates(&both)),
+        Some(CertMatch {
+            chain_index: 0,
+            entry: 1,
+            owner: OWNER_A
+        })
+    );
+    // A prefix, an extension and a one-byte difference are not the certificate.
+    let mut longer = LEAF.to_vec();
+    longer.push(0);
+    let mut changed = LEAF.to_vec();
+    changed[4] ^= 0x80;
+    for der in [&LEAF[..4], &longer, &changed] {
+        let near = [CertEntry {
+            owner: OWNER_A,
+            der,
+        }];
+        assert_eq!(cert_match(&chain, &certificates(&near)), None);
+    }
+    // An empty entry matches nothing, not even an empty chain element.
+    let empty = [CertEntry {
+        owner: OWNER_A,
+        der: &[],
+    }];
+    assert_eq!(cert_match(&signer(&[&[]]), &certificates(&empty)), None);
+    assert_eq!(cert_match(&signer(&[]), &certificates(&entries)), None);
+}
 
 #[test]
-#[ignore = "sb.db.cert-match: open"]
-fn intermediate_equal_to_x509_entry_authorises() {}
+fn intermediate_equal_to_x509_entry_authorises() {
+    let chain = signer(&[LEAF, INTERMEDIATE, ROOT]);
+    let other: &[u8] = &[0x30, 0x00];
+    for (chain_index, der) in [(1, INTERMEDIATE), (2, ROOT)] {
+        let entries = [
+            CertEntry {
+                owner: OWNER_A,
+                der: other,
+            },
+            CertEntry {
+                owner: OWNER_B,
+                der,
+            },
+        ];
+        assert_eq!(
+            cert_match(&chain, &certificates(&entries)),
+            Some(CertMatch {
+                chain_index,
+                entry: 1,
+                owner: OWNER_B
+            })
+        );
+    }
+}
 
 #[test]
-#[ignore = "sb.db.cert-match: open"]
-fn hash_entries_do_not_authorise_a_signature() {}
+fn hash_entries_do_not_authorise_a_signature() {
+    // A "certificate" of 32 bytes, so that hash and revocation entries can hold exactly its bytes.
+    let cert = [0x5Au8; 32];
+    let chain = signer(&[&cert]);
+    let hashes = [HashEntry::new(OWNER_A, HashAlg::Sha256, &cert).unwrap()];
+    let revocations = [RevocationEntry {
+        owner: OWNER_B,
+        alg: HashAlg::Sha256,
+        tbs_hash: &cert,
+        time_of_revocation: Time::default(),
+    }];
+    let db = Database {
+        hashes: &hashes,
+        certificates: &[],
+        revocations: &revocations,
+    };
+    assert_eq!(cert_match(&chain, &db), None);
+    // The same bytes as an X.509 entry do match, so the refusal above is about the entry type.
+    let entries = [CertEntry {
+        owner: OWNER_A,
+        der: &cert,
+    }];
+    assert!(cert_match(&chain, &certificates(&entries)).is_some());
+}
