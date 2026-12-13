@@ -1,25 +1,197 @@
-//! Stubs for the `sig` group of rows in ROADMAP.md. Every test is `#[ignore]` until its row is built;
-//! the ignore reason names the row id. Do not delete a stub: fill it in.
+//! The `sig` group of rows in ROADMAP.md. A test is `#[ignore]` until its row is built; the ignore reason names the row
+//! id. Do not delete a stub: fill it in. Digests and certificates are patterns, not captures.
+
+use sbkit::authorize::{
+    CertType, CertificateForm, IMAGE_HASH_KINDS, Refusal, Selection, UnsignedGap, select, unsigned,
+};
+use sbkit::hash::{HashAlg, HashEntry};
+use sbkit::model::{CertEntry, Database, Image, ImageDigest};
+use sbkit::types::EntryKind;
+use sbkit::verdict::{Rule, Verdict};
+
+/// The certificate row of Table 32.4 for both PKCS #7 forms.
+const PKCS7_KINDS: [EntryKind; 6] = [
+    EntryKind::X509,
+    EntryKind::Rsa2048,
+    EntryKind::X509Sha256,
+    EntryKind::X509Sha384,
+    EntryKind::X509Sha512,
+    EntryKind::X509Sm3,
+];
 
 #[test]
-#[ignore = "sb.sig.select: open"]
-fn pkcs_signed_data_checks_x509_entries() {}
+fn pkcs_signed_data_checks_x509_entries() {
+    for (selection, form) in [
+        (select(0x0002, None), CertificateForm::PkcsSignedData),
+        // `CertType` is read only for 0x0EF1.
+        (
+            select(0x0002, Some(CertType::Other)),
+            CertificateForm::PkcsSignedData,
+        ),
+        (
+            select(0x0EF1, Some(CertType::Pkcs7)),
+            CertificateForm::UefiPkcs7,
+        ),
+    ] {
+        assert_eq!(selection, Selection::Supported(form));
+        assert_eq!(form.database_kinds(), PKCS7_KINDS);
+    }
+    // The image-hash types are the table's last row, apart from any certificate.
+    assert_eq!(
+        IMAGE_HASH_KINDS,
+        [
+            EntryKind::Sha1,
+            EntryKind::Sha224,
+            EntryKind::Sha256,
+            EntryKind::Sha384,
+            EntryKind::Sha512,
+            EntryKind::Sm3,
+        ]
+    );
+}
 
 #[test]
-#[ignore = "sb.sig.select: open"]
-fn efi_pkcs115_checks_rsa2048_entries() {}
+fn efi_pkcs115_checks_rsa2048_entries() {
+    for (selection, form) in [
+        (select(0x0EF0, None), CertificateForm::EfiPkcs115),
+        (
+            select(0x0EF1, Some(CertType::Rsa2048Sha256)),
+            CertificateForm::UefiRsa2048Sha256,
+        ),
+    ] {
+        // Recognised and classified, but not checked (D7).
+        assert_eq!(selection, Selection::Unsupported(form));
+        assert_eq!(form.database_kinds(), [EntryKind::Rsa2048]);
+    }
+}
 
 #[test]
-#[ignore = "sb.sig.select: open"]
-fn unknown_certificate_type_is_refused() {}
+fn unknown_certificate_type_is_refused() {
+    for t in [0x0000, 0x0001, 0x0003, 0x0EEF, 0x0EF2, 0x0EFF, 0xFFFF] {
+        assert_eq!(
+            select(t, Some(CertType::Pkcs7)),
+            Selection::Refused(Refusal::UnknownCertificateType(t))
+        );
+    }
+    assert_eq!(
+        select(0x0EF1, Some(CertType::Other)),
+        Selection::Refused(Refusal::UnknownCertType)
+    );
+    assert_eq!(
+        select(0x0EF1, None),
+        Selection::Refused(Refusal::MissingCertType)
+    );
+}
 
 #[test]
-#[ignore = "sb.sig.unsigned: open"]
-fn unsigned_with_hash_in_db_is_allowed() {}
+fn unsigned_with_hash_in_db_is_allowed() {
+    let sha1 = [1u8; 20];
+    let sha256 = [2u8; 32];
+    let digests = [
+        ImageDigest {
+            alg: HashAlg::Sha256,
+            digest: &sha256,
+        },
+        ImageDigest {
+            alg: HashAlg::Sha1,
+            digest: &sha1,
+        },
+    ];
+    let image = Image {
+        digests: &digests,
+        signatures: &[],
+    };
+    let other = [9u8; 32];
+    let listed = [
+        HashEntry::new([1; 16], HashAlg::Sha256, &other).unwrap(),
+        HashEntry::new([2; 16], HashAlg::Sha256, &sha256).unwrap(),
+    ];
+    let db = Database {
+        hashes: &listed,
+        ..Database::default()
+    };
+    let got = unsigned(&image, &db, &Database::default()).unwrap();
+    assert_eq!(got.step.result, Verdict::Allowed);
+    assert_eq!(got.step.rule, Rule::DbHash);
+    assert_eq!(got.step.entry, Some(1));
+    assert_eq!(got.step.owner, Some([2; 16]));
+    assert_eq!(got.step.signature, None);
+    assert_eq!(got.alg, Some(HashAlg::Sha256));
+
+    // With several digests listed, the first of the image's digests is the one reported.
+    let both = [
+        HashEntry::new([4; 16], HashAlg::Sha1, &sha1).unwrap(),
+        HashEntry::new([2; 16], HashAlg::Sha256, &sha256).unwrap(),
+    ];
+    let two = Database {
+        hashes: &both,
+        ..Database::default()
+    };
+    let got = unsigned(&image, &two, &Database::default()).unwrap();
+    assert_eq!(got.alg, Some(HashAlg::Sha256));
+    assert_eq!(got.step.entry, Some(1));
+
+    // `dbx` holding another of the image's digests still forbids it, although `db` matched an earlier one.
+    let revoked = [HashEntry::new([3; 16], HashAlg::Sha1, &sha1).unwrap()];
+    let dbx = Database {
+        hashes: &revoked,
+        ..Database::default()
+    };
+    let got = unsigned(&image, &db, &dbx).unwrap();
+    assert_eq!(got.step.result, Verdict::Forbidden);
+    assert_eq!(got.step.rule, Rule::DbxHash);
+    assert_eq!(got.step.owner, Some([3; 16]));
+    assert_eq!(got.alg, Some(HashAlg::Sha1));
+
+    // An image with a signature is not this function's case.
+    let blob: &[u8] = &[0x30, 0x00];
+    let signatures = [blob];
+    let signed = Image {
+        digests: &digests,
+        signatures: &signatures,
+    };
+    assert_eq!(unsigned(&signed, &db, &Database::default()), None);
+}
 
 #[test]
-#[ignore = "sb.sig.unsigned: open"]
-fn unsigned_without_match_is_not_found_and_says_why() {}
+fn unsigned_without_match_is_not_found_and_says_why() {
+    let digest = [2u8; 32];
+    let digests = [ImageDigest {
+        alg: HashAlg::Sha256,
+        digest: &digest,
+    }];
+    let image = Image {
+        digests: &digests,
+        signatures: &[],
+    };
+    // Neither a certificate entry holding the digest's bytes nor another image's hash authorises it.
+    let other = [9u8; 32];
+    let hashes = [HashEntry::new([1; 16], HashAlg::Sha256, &other).unwrap()];
+    let certificates = [CertEntry {
+        owner: [2; 16],
+        der: &digest,
+    }];
+    let db = Database {
+        hashes: &hashes,
+        certificates: &certificates,
+        revocations: &[],
+    };
+    let got = unsigned(&image, &db, &Database::default()).unwrap();
+    assert_eq!(got.step.result, Verdict::NotFound);
+    assert_eq!(got.step.rule, Rule::NoMatch);
+    assert_eq!(got.step.entry, None);
+    assert_eq!(got.alg, None);
+    assert_eq!(
+        got.gaps,
+        [UnsignedGap::NoRule, UnsignedGap::NoExecutionStatus]
+    );
+    assert_eq!(got.gaps[0].cite(), "UEFI 2.11 32.5.3.3");
+    assert_eq!(got.gaps[1].cite(), "UEFI 2.11 32.4.2, Table 32.5");
+
+    // No digest at all is not a match either.
+    let got = unsigned(&Image::default(), &db, &Database::default()).unwrap();
+    assert_eq!(got.step.result, Verdict::NotFound);
+}
 
 #[test]
 #[ignore = "sb.sig.multi: open"]
