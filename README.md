@@ -13,8 +13,12 @@ Secure Boot checks as pure computation: no firmware access, no file I/O, `no_std
 `EFI_CERT_X509` or `EFI_CERT_X509_SHA*` entries, read timestamps, or compute a digest. So it can never tell you that a
 signed image would be *allowed*; at most that its digest is in `db` and not in `dbx`. The caller parses the databases (for
 example with `efikit`) and computes the Authenticode digest (for example with `pekit`) and passes them in. Certificate,
-chain and verdict rows are planned and open in `ROADMAP.md` (4 of 35 rows are done); `docs/sources.md` lists the sources.
+chain and verdict rows are planned and open in `ROADMAP.md` (see each row's status); `docs/sources.md` lists the sources.
 It models the UEFI policy and does not claim to reproduce any one firmware.
+
+On the `main` branch (not yet published) there is also `evaluate`, which combines the hash, certificate, mode and SBAT
+rules into one verdict with a trace, over PKCS #7, certificate and hash traits the caller implements. See
+`CHANGELOG.md`.
 
 ## Use
 

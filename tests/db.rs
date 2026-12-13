@@ -181,6 +181,7 @@ fn hash_entries_do_not_authorise_a_signature() {
         hashes: &hashes,
         certificates: &[],
         revocations: &revocations,
+        unhandled: 0,
     };
     assert_eq!(cert_match(&chain, &db), None);
     // The same bytes as an X.509 entry do match, so the refusal above is about the entry type.

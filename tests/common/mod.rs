@@ -1,5 +1,7 @@
 //! Fakes for the certificate rules. The hasher is NOT a cryptographic hash and the reader reads no DER.
 
+#![allow(dead_code)] // each test binary uses part of this
+
 use sbkit::hash::HashAlg;
 use sbkit::seam::{CertificateParts, CertificateReader, HashError, Hasher};
 
@@ -49,3 +51,6 @@ impl CertificateReader for FakeReader {
         })
     }
 }
+
+pub mod eval;
+pub mod verifier;

@@ -1,11 +1,12 @@
 //! The `sig` group of rows in ROADMAP.md. A test is `#[ignore]` until its row is built; the ignore reason names the row
 //! id. Do not delete a stub: fill it in. Digests and certificates are patterns, not captures.
 
+use common::eval::{DIGEST, Scenario, pkcs};
 use sbkit::authorize::{
     CertType, CertificateForm, IMAGE_HASH_KINDS, Refusal, Selection, UnsignedGap, select, unsigned,
 };
 use sbkit::hash::{HashAlg, HashEntry};
-use sbkit::model::{CertEntry, Database, Image, ImageDigest};
+use sbkit::model::{CertEntry, Database, Image, ImageDigest, Signature};
 use sbkit::types::EntryKind;
 use sbkit::verdict::{Rule, Verdict};
 
@@ -145,7 +146,11 @@ fn unsigned_with_hash_in_db_is_allowed() {
 
     // An image with a signature is not this function's case.
     let blob: &[u8] = &[0x30, 0x00];
-    let signatures = [blob];
+    let signatures = [Signature {
+        certificate_type: 2,
+        cert_type: None,
+        blob,
+    }];
     let signed = Image {
         digests: &digests,
         signatures: &signatures,
@@ -175,6 +180,7 @@ fn unsigned_without_match_is_not_found_and_says_why() {
         hashes: &hashes,
         certificates: &certificates,
         revocations: &[],
+        unhandled: 0,
     };
     let got = unsigned(&image, &db, &Database::default()).unwrap();
     assert_eq!(got.step.result, Verdict::NotFound);
@@ -193,14 +199,93 @@ fn unsigned_without_match_is_not_found_and_says_why() {
     assert_eq!(got.step.result, Verdict::NotFound);
 }
 
-#[test]
-#[ignore = "sb.sig.multi: open"]
-fn one_db_match_suffices() {}
+mod common;
+
+const LEAF_A: &[u8] = b"ca:1:leaf-a";
+const LEAF_B: &[u8] = b"ca:2:leaf-b";
 
 #[test]
-#[ignore = "sb.sig.multi: open"]
-fn any_signature_in_dbx_blocks_the_image() {}
+fn one_db_match_suffices() {
+    let scenario = Scenario {
+        signatures: vec![pkcs(LEAF_A), pkcs(LEAF_B)],
+        db_certs: vec![CertEntry {
+            owner: [1; 16],
+            der: LEAF_B,
+        }],
+        ..Scenario::default()
+    };
+    assert_eq!(scenario.run().verdict, Verdict::Allowed);
+    // With no db entry for either signer the same image is not found.
+    let none = Scenario {
+        signatures: vec![pkcs(LEAF_A), pkcs(LEAF_B)],
+        ..Scenario::default()
+    };
+    assert_eq!(none.run().verdict, Verdict::NotFound);
+}
 
 #[test]
-#[ignore = "sb.sig.multi: open"]
-fn unparseable_signature_is_reported_not_silently_ignored() {}
+fn any_signature_in_dbx_blocks_the_image() {
+    // The first signature is authorised, the second is revoked by certificate: dbx wins.
+    let scenario = Scenario {
+        signatures: vec![pkcs(LEAF_A), pkcs(LEAF_B)],
+        db_certs: vec![CertEntry {
+            owner: [1; 16],
+            der: LEAF_A,
+        }],
+        dbx_certs: vec![CertEntry {
+            owner: [2; 16],
+            der: LEAF_B,
+        }],
+        ..Scenario::default()
+    };
+    let report = scenario.run();
+    assert_eq!(report.verdict, Verdict::Forbidden);
+    assert!(report.trace.steps().iter().any(|s| {
+        s.rule == Rule::DbxCertificate && s.signature == Some(1) && s.owner == Some([2; 16])
+    }));
+    // Without a verifier the revoked signature cannot be seen: never Allowed, even with the image hash in db.
+    let blind = Scenario {
+        signatures: scenario.signatures.clone(),
+        db_hashes: vec![HashEntry::new([1; 16], HashAlg::Sha256, &DIGEST).unwrap()],
+        dbx_certs: scenario.dbx_certs.clone(),
+        no_verifier: true,
+        ..Scenario::default()
+    };
+    assert_eq!(blind.run().verdict, Verdict::NeedsVerifier);
+    // With no certificate entries in dbx there is nothing to revoke, and the hash match stands.
+    let hash_only = Scenario {
+        signatures: scenario.signatures.clone(),
+        db_hashes: blind.db_hashes.clone(),
+        no_verifier: true,
+        ..Scenario::default()
+    };
+    assert_eq!(hash_only.run().verdict, Verdict::Allowed);
+    // An entry of dbx the caller could not pass in also keeps the answer from being Allowed.
+    let unhandled = Scenario {
+        db_hashes: blind.db_hashes.clone(),
+        dbx_unhandled: 1,
+        ..Scenario::default()
+    };
+    assert_eq!(unhandled.run().verdict, Verdict::FirmwareDefined);
+}
+
+#[test]
+fn unparseable_signature_is_reported_not_silently_ignored() {
+    let scenario = Scenario {
+        signatures: vec![pkcs(LEAF_A), pkcs(b"bad")],
+        db_certs: vec![CertEntry {
+            owner: [1; 16],
+            der: LEAF_A,
+        }],
+        dbx_certs: vec![CertEntry {
+            owner: [2; 16],
+            der: LEAF_B,
+        }],
+        ..Scenario::default()
+    };
+    let report = scenario.run();
+    assert_eq!(report.verdict, Verdict::FirmwareDefined);
+    assert!(report.trace.steps().iter().any(|s| {
+        s.rule == Rule::Signature && s.signature == Some(1) && s.result == Verdict::FirmwareDefined
+    }));
+}

@@ -61,6 +61,9 @@ pub struct Database<'a> {
     pub certificates: &'a [CertEntry<'a>],
     /// `EFI_CERT_X509_SHA*` entries.
     pub revocations: &'a [RevocationEntry<'a>],
+    /// Entries the caller could not pass in one of the lists above (unknown type, SM3, legacy RSA, wrong size). A
+    /// `dbx` with any is never answered `Allowed`: something in it was not asked about.
+    pub unhandled: usize,
 }
 
 /// One digest of the image, with the algorithm that produced it.
@@ -72,12 +75,35 @@ pub struct ImageDigest<'a> {
     pub digest: &'a [u8],
 }
 
-/// What the caller read from the image. `signatures` are the `bCertificate` blobs of the `WIN_CERTIFICATE` entries of
-/// type PKCS signed data (or PKCS #7 GUID type), in table order; an unsigned image has none.
+/// The `CertType` GUID of a `WIN_CERTIFICATE_UEFI_GUID` entry (UEFI 2.11 32.2.4.3), already classified by the caller:
+/// sbkit holds no GUID bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CertType {
+    /// `EFI_CERT_TYPE_RSA2048_SHA256_GUID`.
+    Rsa2048Sha256,
+    /// `EFI_CERT_TYPE_PKCS7_GUID`.
+    Pkcs7,
+    /// Any other GUID.
+    Other,
+}
+
+/// One `WIN_CERTIFICATE` entry of the image's certificate table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Signature<'a> {
+    /// `wCertificateType`.
+    pub certificate_type: u16,
+    /// The `CertType`, for a `WIN_CERT_TYPE_EFI_GUID` entry.
+    pub cert_type: Option<CertType>,
+    /// The signature data (`bCertificate`, after the `CertType` where there is one).
+    pub blob: &'a [u8],
+}
+
+/// What the caller read from the image. `signatures` are **every** entry of the certificate table, in table order; an
+/// unsigned image has none.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Image<'a> {
     /// The digests the caller computed.
     pub digests: &'a [ImageDigest<'a>],
-    /// The signature blobs.
-    pub signatures: &'a [&'a [u8]],
+    /// The certificate-table entries.
+    pub signatures: &'a [Signature<'a>],
 }

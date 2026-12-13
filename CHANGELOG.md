@@ -10,7 +10,10 @@
   verifier nothing is ever "allowed".
 - Entry kinds (`types`): the fifteen signature types and their data sizes.
 - SBAT: the missing-section rule by loader kind, `SbatPolicy` values, level datestamp; a 4096-row cap in the parsers.
-- Still no signature or certificate verification.
+- `evaluate`: one verdict and a trace from the image, `db`, `dbx`, `dbt`, the modes and SBAT, over traits the caller
+  implements for PKCS #7, certificate fields and hashing. Includes the `dbx` certificate and timestamp rules.
+- Still no signature or certificate verification of its own: without a caller-supplied verifier a signed image is not
+  reported "allowed" where `dbx` could revoke it.
 
 ## 0.1.0 (first release: digest lookup and SBAT only)
 

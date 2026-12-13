@@ -18,17 +18,7 @@ pub const WIN_CERT_TYPE_EFI_PKCS115: u16 = 0x0EF0;
 /// `wCertificateType` for `WIN_CERTIFICATE_UEFI_GUID` (UEFI 2.11 32.2.4.1).
 pub const WIN_CERT_TYPE_EFI_GUID: u16 = 0x0EF1;
 
-/// The `CertType` GUID of a `WIN_CERTIFICATE_UEFI_GUID` entry (UEFI 2.11 32.2.4.3), already classified by the caller:
-/// sbkit holds no GUID bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CertType {
-    /// `EFI_CERT_TYPE_RSA2048_SHA256_GUID`.
-    Rsa2048Sha256,
-    /// `EFI_CERT_TYPE_PKCS7_GUID`.
-    Pkcs7,
-    /// Any other GUID.
-    Other,
-}
+pub use crate::model::CertType;
 
 /// A certificate-table entry of one of the forms UEFI 2.11 32.2.4 defines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

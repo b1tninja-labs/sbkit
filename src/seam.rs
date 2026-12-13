@@ -80,8 +80,9 @@ pub struct VerifyRequest<'a> {
     pub digest: &'a [u8],
     /// The algorithm that produced [`VerifyRequest::digest`].
     pub alg: HashAlg,
-    /// The trust set the caller allows the verifier to build a chain to: DER certificates. Which of them are trusted
-    /// is the caller's decision; sbkit only forwards them.
+    /// The `db` certificates, as anchors the verifier may build towards. They are hints: a verifier returns the chain
+    /// it found **even when it ends outside this set**, because sbkit does the matching itself, and `dbx` revocation
+    /// must be checked on signatures that `db` does not authorise too.
     pub trust: &'a [&'a [u8]],
 }
 
@@ -111,7 +112,7 @@ pub struct TimestampEvidence {
 pub struct SignerResult {
     /// The signer certificate, DER.
     pub signer_cert_der: Vec<u8>,
-    /// The chain the verifier used, DER, leaf first. sbkit matches these against `db` and `dbx`; it does not build or
+    /// The chain the verifier used, DER, leaf first; the first element is the signer certificate. sbkit matches these against `db` and `dbx`; it does not build or
     /// check the chain.
     pub chain: Vec<Vec<u8>>,
     /// A timestamp the verifier verified, if the signature carried one.

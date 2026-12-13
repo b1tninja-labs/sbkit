@@ -4,6 +4,7 @@
 extern crate alloc;
 
 pub mod authorize;
+pub mod evaluate;
 pub mod hash;
 pub mod ieit;
 pub mod mode;

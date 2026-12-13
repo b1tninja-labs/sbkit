@@ -1,7 +1,7 @@
 //! Row `sb.in.model`: the types the caller fills hold what the policy reads, and borrow the caller's bytes.
 
 use sbkit::hash::{HashAlg, HashEntry};
-use sbkit::model::{CertEntry, Database, Image, ImageDigest, RevocationEntry, Time};
+use sbkit::model::{CertEntry, Database, Image, ImageDigest, RevocationEntry, Signature, Time};
 
 #[test]
 fn input_holds_every_field_the_policy_reads() {
@@ -21,7 +21,11 @@ fn input_holds_every_field_the_policy_reads() {
         alg: HashAlg::Sha256,
         digest: &digest,
     }];
-    let signatures = [signature];
+    let signatures = [Signature {
+        certificate_type: 2,
+        cert_type: None,
+        blob: signature,
+    }];
     let image = Image {
         digests: &digests,
         signatures: &signatures,
@@ -41,11 +45,13 @@ fn input_holds_every_field_the_policy_reads() {
         hashes: &hashes,
         certificates: &certificates,
         revocations: &revocations,
+        unhandled: 0,
     };
 
     assert_eq!(image.digests[0].alg, HashAlg::Sha256);
     assert_eq!(image.digests[0].digest, digest);
-    assert_eq!(image.signatures, [signature]);
+    assert_eq!(image.signatures[0].blob, signature);
+    assert_eq!(image.signatures[0].certificate_type, 2);
     assert_eq!(db.hashes[0].owner(), [1; 16]);
     assert_eq!(db.hashes[0].alg(), HashAlg::Sha256);
     assert_eq!(db.hashes[0].digest(), digest);

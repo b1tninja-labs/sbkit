@@ -40,6 +40,8 @@ pub enum Rule {
     Timestamp,
     /// The signature could not be verified or the verifier lacks a capability.
     Signature,
+    /// A certificate-table entry of an unknown or unsupported form.
+    CertificateType,
     /// No entry matched.
     NoMatch,
     /// The SBAT stage (shim's rule, not UEFI's).
@@ -61,6 +63,7 @@ impl Rule {
             Self::DbCertificate => "UEFI 2.11 32.5.3.3 step 3, 32.2.4.1",
             Self::Timestamp => "UEFI 2.11 32.5.1",
             Self::Signature => "UEFI 2.11 32.2.4",
+            Self::CertificateType => "UEFI 2.11 32.2.4.1 Table 32.4",
             Self::NoMatch => "UEFI 2.11 32.5.3.3",
             Self::Sbat => "shim sbat.c (not UEFI policy)",
         }
