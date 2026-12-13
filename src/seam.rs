@@ -218,3 +218,21 @@ pub fn verify_with(verifier: Option<&dyn Pkcs7Verifier>, request: &VerifyRequest
         },
     }
 }
+
+/// The parts of a certificate sbkit needs and cannot read itself (it parses no DER), for the `dbx` certificate rules
+/// (UEFI 2.11 32.5.3.3 B and C).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CertificateParts {
+    /// The issuer name, DER, as encoded.
+    pub issuer: Vec<u8>,
+    /// The serial number's content octets.
+    pub serial: Vec<u8>,
+    /// The `tbsCertificate` encoding exactly as signed.
+    pub tbs: Vec<u8>,
+}
+
+/// The caller's certificate reader (for example over `x509kit`). Object-safe.
+pub trait CertificateReader {
+    /// The parts of one DER certificate, or `None` when it cannot be read.
+    fn parts(&self, der: &[u8]) -> Option<CertificateParts>;
+}

@@ -26,7 +26,7 @@ Run these from this directory; all four must pass before a change is done.
 `PLAN.md` is the scope. `ROADMAP.md` is the obligation matrix (`Status | Obligation | Anchor | Test`, grammar read by
 `projecthub sync`) and holds owner decisions D1 to D8 with the default each row set is written to. `docs/sources.md`
 lists every source with its state (in primarysource with ref, on disk, web-read only, not found) and the collections the
-owner still has to add. Rows marked `[ok]` are built and mutation-checked; the rest are `[open]`, and their test names are `#[ignore]` stubs under `tests/` whose ignore
+owner still has to add. Shared types for evaluation are `src/model.rs` (inputs) and `src/verdict.rs` (verdict and trace). Rows marked `[ok]` are built and mutation-checked; the rest are `[open]`, and their test names are `#[ignore]` stubs under `tests/` whose ignore
 reason is the row id. Fill a stub in, never delete it.
 
 ## More invariants
@@ -42,8 +42,8 @@ reason is the row id. Fill a stub in, never delete it.
 - Real vectors (dbx, certificates, a signed shim) are not in the repository. Tests that need them are gated on
   `SBKIT_REAL_DIR`; do not commit binaries without the owner and a licence check (`secureboot_objects` and edk2 are
   BSD-2-Clause-Patent; the `fwupd/dbx-firmware` `COPYING` has its own terms).
-- Not registered in `PORTFOLIO.md` or `projecthub`; the coordinator does that. No GitHub repository exists; do not
-  create one, push or change visibility without the owner's word.
+- Not registered in `PORTFOLIO.md` or `projecthub`; the coordinator does that. The repository is
+  `b1tninja-labs/sbkit` (public); do not push or publish without the owner's word.
 
 ## The first slice and the CLI
 
