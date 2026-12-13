@@ -2,6 +2,8 @@
 
 ## Unreleased (on main, not published)
 
+- **Fix, affects 0.1.0:** the SBAT parser stopped at the first NUL, but shim reads past a NUL that follows a blank
+  line or a CRLF. A crafted `.sbat` or level could therefore pass in 0.1.0 while shim refuses it.
 - Modes (`mode`): the four states of UEFI 2.11 Figure 32.4, exactly its eight transitions, and an enforcement answer.
 - IEIT mapping (`ieit`): evidence to the Image Execution Information action of Table 32.5, with its gap for unsigned images.
 - Seam (`seam`): the `Hasher` and `Pkcs7Verifier` traits the caller implements and the To-Be-Signed hash helper; with no

@@ -2,8 +2,8 @@
 //!
 //! SBAT is shim's mechanism, not part of UEFI Secure Boot policy. The rules here are read from `rhboot/shim` at commit
 //! 70f6c63f (`sbat.c`, `csv.c`, `include/sbat.h`; web-read, see `docs/sources.md`): the text is split into lines on CR
-//! or LF with empty lines skipped, a leading UTF-8 byte order mark is skipped, parsing stops at the first NUL (a
-//! section is padded with NULs), fields are split on commas, no quoting is recognised, and an empty field refuses the
+//! or LF with empty lines skipped, a leading UTF-8 byte order mark is skipped, a NUL ends the text only where
+//! shim's loop ends it (see `rows`: a NUL after a blank line is skipped, not an end), fields are split on commas, no quoting is recognised, and an empty field refuses the
 //! whole text. Where this reading is unverified against shim's `strntoken` (empty tokens, quoting) the tests say so.
 
 use alloc::vec::Vec;
@@ -65,17 +65,45 @@ pub struct LevelEntry<'a> {
     pub datestamp: Option<&'a str>,
 }
 
-/// Split SBAT text into rows of at most `max` columns, per `csv.c`.
+/// Split SBAT text into rows of at most `max` columns, following the loop of shim's `csv.c` `parse_csv_data`.
+///
+/// A NUL does not always end the text there. Parsing stops at a NUL that starts an iteration, that ends a non-empty
+/// line, or that directly follows a line's terminator. But a NUL reached after skipping **blank** delimiters (a blank
+/// line, the LF of a CRLF, a leading newline) is consumed and parsing goes on with what follows it. Stopping at the
+/// first NUL would hide rows that shim reads and enforces.
 fn rows(data: &[u8], max: usize) -> Result<Vec<Vec<&str>>, Error> {
     let data = data.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(data);
-    let end = data.iter().position(|&b| b == 0).unwrap_or(data.len());
-    let text = core::str::from_utf8(&data[..end]).map_err(|_| Error::NotUtf8)?;
+    let delimiter = |b: &u8| matches!(b, b'\r' | b'\n');
     let mut out = Vec::new();
-    for line in text.split(['\r', '\n']).filter(|l| !l.is_empty()) {
+    let mut pos = 0;
+    while data.get(pos).is_some_and(|&b| b != 0) {
+        while data.get(pos).is_some_and(delimiter) {
+            pos += 1;
+        }
+        match data.get(pos) {
+            None => break,
+            Some(0) => {
+                pos += 1;
+                continue;
+            }
+            Some(_) => {}
+        }
+        let rest = &data[pos..];
+        let len = rest
+            .iter()
+            .position(|b| *b == 0 || delimiter(b))
+            .unwrap_or(rest.len());
+        let line = core::str::from_utf8(&rest[..len]).map_err(|_| Error::NotUtf8)?;
         if out.len() == MAX_ROWS {
             return Err(Error::TooManyRows);
         }
         out.push(line.split(',').take(max).collect());
+        pos += len;
+        if data.get(pos).is_none_or(|&b| b == 0) {
+            break;
+        }
+        // The terminator that ended this line is consumed with it.
+        pos += 1;
     }
     Ok(out)
 }
@@ -104,6 +132,10 @@ pub fn parse_image(section: &[u8]) -> Result<Vec<ImageEntry<'_>>, Error> {
 }
 
 /// Parse an `SbatLevel` payload (the variable's data).
+///
+/// An empty payload gives an empty level, which revokes nothing. That is not the same as an absent, unreadable or
+/// zero-length variable on a real system: with Secure Boot on, shim treats a failure to read it as fatal. A caller
+/// that could not read the variable must say so itself rather than pass an empty level.
 ///
 /// # Errors
 ///
@@ -274,7 +306,7 @@ pub const ORIGINAL_DATESTAMP: &str = "2021030218";
 ///
 /// This is only exposed, not validated: shim does not check that it is ten digits. It compares only the first ten
 /// bytes of two datestamps with `strncmp` (the length of `SBAT_VAR_ORIGINAL_DATE`) and never replaces a payload with
-/// one that is not newer.
+/// one that is not newer, except on a reset (which skips that check).
 #[must_use]
 pub fn datestamp<'a>(level: &[LevelEntry<'a>]) -> Option<&'a str> {
     let first = level.first()?;

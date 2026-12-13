@@ -149,5 +149,18 @@ fn hash_entry_refuses_every_wrong_length() {
 }
 
 #[test]
-#[ignore = "sb.hostile.alloc: open (no trace type exists yet)"]
-fn trace_is_capped_and_says_so() {}
+fn trace_is_capped_and_says_so() {
+    use sbkit::verdict::{MAX_STEPS, Rule, Step, Trace, Verdict};
+    let mut trace = Trace::default();
+    for i in 0..MAX_STEPS {
+        let mut step = Step::new(Rule::NoMatch, Verdict::NotFound);
+        step.entry = Some(i);
+        trace.push(step);
+    }
+    assert_eq!((trace.steps().len(), trace.truncated()), (MAX_STEPS, false));
+    trace.push(Step::new(Rule::DbxHash, Verdict::Forbidden));
+    assert_eq!((trace.steps().len(), trace.truncated()), (MAX_STEPS, true));
+    // The first steps are kept and the late one is dropped.
+    assert_eq!(trace.steps()[0].entry, Some(0));
+    assert!(trace.steps().iter().all(|s| s.rule == Rule::NoMatch));
+}

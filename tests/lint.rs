@@ -72,6 +72,14 @@ fn code_only(src: &str) -> String {
                 }
                 i += 1;
             }
+            // A char literal ('x', '\\n', '"'), as opposed to a lifetime: a quote closing within a few bytes.
+            b'\'' if b.get(i + 1) == Some(&b'\\') || b.get(i + 2) == Some(&b'\'') => {
+                i += 2;
+                while i < b.len() && b[i] != b'\'' {
+                    i += 1;
+                }
+                i += 1;
+            }
             c => {
                 out.push(c as char);
                 i += 1;
@@ -134,4 +142,11 @@ fn the_scanner_sees_what_it_should() {
     assert!(!hit("// unsafe std::fs\n/* rand */", "unsafe"));
     assert!(!hit("let s = \"std::io rand\";", "rand"));
     assert!(!hit("let operand = 1;", "rand"));
+}
+
+#[test]
+fn a_quote_char_literal_does_not_hide_the_code_after_it() {
+    let code = code_only("let q = '\"'; std::fs::read(x); let s: &'static str = \"x\";");
+    assert!(mentions(&code, "std::fs"), "{code}");
+    assert!(code.contains("'static"), "{code}");
 }

@@ -52,7 +52,9 @@ impl Rule {
     pub const fn cite(self) -> &'static str {
         match self {
             Self::Mode => "UEFI 2.11 3.3, 32.3",
-            Self::DbxHash => "UEFI 2.11 32.5.3.3 A",
+            Self::DbxHash => {
+                "UEFI 2.11 32.5.3.3 A (SHA-256; other hash types are sbkit's D4 policy)"
+            }
             Self::DbxTbsHash => "UEFI 2.11 32.5.3.3 B",
             Self::DbxCertificate => "UEFI 2.11 32.5.3.3 C",
             Self::DbHash => "UEFI 2.11 32.5.3.3 step 3",
@@ -100,7 +102,8 @@ impl Step {
 /// The most steps a trace keeps (row `sb.hostile.alloc`); later steps are dropped and [`Trace::truncated`] says so.
 pub const MAX_STEPS: usize = 256;
 
-/// The ordered steps, capped.
+/// The ordered steps, capped. A full trace drops the **latest** steps, which may include the deciding one, so an
+/// evaluator keeps its verdict outside the trace and never derives it from [`Trace::steps`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Trace {
     steps: Vec<Step>,

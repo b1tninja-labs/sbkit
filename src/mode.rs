@@ -11,7 +11,8 @@
 //! * **Left open**: not decided here. Whether a transition takes effect immediately or only after a reset is not
 //!   modelled; the caller learns the resulting state and decides when it applies.
 
-/// Whether a variable can be written by the OS in a given mode (the RW and RO markings of Figure 32.4).
+/// The RW and RO markings of Figure 32.4. "RW" means writable **before `ExitBootServices()`**: UEFI 2.11 3.3 makes
+/// `AuditMode` and `DeployedMode` read-only after it, so an operating system cannot write them in any mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
     /// Marked "RW" in the figure.
