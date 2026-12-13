@@ -111,7 +111,6 @@ fn sha384_entry_follows_policy_flag() {
             alg: HashAlg::Sha384
         }]
     );
-    assert!(missing.problems[0].blocks_allow());
 }
 
 #[test]
@@ -200,7 +199,6 @@ fn x509_sha_hash_length_must_match_entry_type() {
         })
         .collect();
     assert_eq!(bad, [(0, 48), (1, 20), (2, 32)]);
-    assert!(scan.problems.iter().all(|p| !p.blocks_allow()));
 }
 
 #[test]
@@ -222,7 +220,6 @@ fn x509_sha_scan_reports_what_it_cannot_check() {
         scan.problems,
         [Problem::UnreadableCertificate(CertRef::Chain(0))]
     );
-    assert!(scan.problems[0].blocks_allow());
     // An algorithm the hasher lacks is reported once per certificate, not once per entry.
     let h384 = [0u8; 48];
     let two = [

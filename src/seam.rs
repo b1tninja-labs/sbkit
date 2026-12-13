@@ -103,8 +103,11 @@ pub struct TimestampEvidence {
     pub minute: u8,
     /// Second, 0 to 60.
     pub second: u8,
-    /// The DER certificate of the timestamp authority that signed the token, when the verifier reports it.
-    pub tsa_cert_der: Option<Vec<u8>>,
+    /// The certificates of the timestamp authority, DER, the signing certificate first, then **every** certificate above
+    /// it on any path (the same completeness as [`SignerResult::chain`]). `dbx` is asked about all of them, so a
+    /// revoked issuer cancels the timestamp. Empty when the verifier cannot report them: such a timestamp rescues
+    /// nothing.
+    pub tsa_chain: Vec<Vec<u8>>,
 }
 
 /// What a verifier found when verification succeeded.
@@ -112,7 +115,10 @@ pub struct TimestampEvidence {
 pub struct SignerResult {
     /// The signer certificate, DER.
     pub signer_cert_der: Vec<u8>,
-    /// The chain the verifier used, DER, leaf first; the first element is the signer certificate. sbkit matches these against `db` and `dbx`; it does not build or
+    /// **Every** certificate on every path from the signer that can be built from the `SignedData` and the anchors, DER,
+    /// the signer certificate first. It must not stop at a trust anchor, and a second (cross-signed) path belongs in it
+    /// too: `dbx` forbids "any certificate in the signing chain" (32.5.3.3 B and C), and a certificate left out here is
+    /// never checked. sbkit cannot detect an incomplete chain. sbkit matches these against `db` and `dbx`; it does not build or
     /// check the chain.
     pub chain: Vec<Vec<u8>>,
     /// A timestamp the verifier verified, if the signature carried one.

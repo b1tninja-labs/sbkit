@@ -4,6 +4,7 @@ use sbkit::evaluate::{Input, Report, SbatInput, Seam, evaluate};
 use sbkit::hash::{HashAlg, HashEntry};
 use sbkit::mode::Modes;
 use sbkit::model::{CertEntry, Database, Image, ImageDigest, RevocationEntry, Signature};
+use sbkit::seam::TimestampEvidence;
 
 use super::verifier::LineVerifier;
 use super::{FakeHasher, FakeReader};
@@ -39,6 +40,8 @@ pub struct Scenario<'a> {
     pub dbx_unhandled: usize,
     pub sbat: Option<SbatInput<'a>>,
     pub no_verifier: bool,
+    pub dbt_certs: Vec<CertEntry<'a>>,
+    pub timestamp: Option<TimestampEvidence>,
 }
 
 impl Scenario<'_> {
@@ -64,12 +67,17 @@ impl Scenario<'_> {
                 revocations: &self.dbx_revocations,
                 unhandled: self.dbx_unhandled,
             },
-            dbt: Database::default(),
+            dbt: Database {
+                certificates: &self.dbt_certs,
+                ..Database::default()
+            },
             modes: user_mode(),
-            timestamps_supported: false,
+            timestamps_supported: self.timestamp.is_some(),
             sbat: self.sbat,
         };
-        let verifier = LineVerifier::default();
+        let verifier = LineVerifier {
+            timestamp: self.timestamp.clone(),
+        };
         let seam = Seam {
             verifier: (!self.no_verifier).then_some(&verifier),
             reader: Some(&FakeReader),

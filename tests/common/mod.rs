@@ -38,7 +38,8 @@ impl Hasher for Sha256Only {
     }
 }
 
-/// Reads the made-up certificate form `issuer:serial:tbs`; anything else is unreadable.
+/// Reads the made-up certificate form `issuer:serial:tbs`, with an optional `|signature` suffix that is not part of
+/// any field (so two encodings can name the same certificate); anything else is unreadable.
 pub struct FakeReader;
 
 impl CertificateReader for FakeReader {
@@ -47,7 +48,7 @@ impl CertificateReader for FakeReader {
         Some(CertificateParts {
             issuer: fields.next()?.to_vec(),
             serial: fields.next()?.to_vec(),
-            tbs: fields.next()?.to_vec(),
+            tbs: fields.next()?.split(|b| *b == b'|').next()?.to_vec(),
         })
     }
 }

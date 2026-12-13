@@ -194,9 +194,9 @@ fn unsigned_without_match_is_not_found_and_says_why() {
     assert_eq!(got.gaps[0].cite(), "UEFI 2.11 32.5.3.3");
     assert_eq!(got.gaps[1].cite(), "UEFI 2.11 32.4.2, Table 32.5");
 
-    // No digest at all is not a match either.
+    // With no digest at all no `dbx` question was asked: left to the firmware, as `evaluate` answers it.
     let got = unsigned(&Image::default(), &db, &Database::default()).unwrap();
-    assert_eq!(got.step.result, Verdict::NotFound);
+    assert_eq!(got.step.result, Verdict::FirmwareDefined);
 }
 
 mod common;

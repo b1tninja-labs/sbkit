@@ -7,6 +7,7 @@
 
 use crate::hash::{Decision, HashAlg, decide};
 use crate::model::{Database, Image};
+use crate::revocation::{HashPolicy, image_hash_hits};
 use crate::seam::SignerResult;
 use crate::types::EntryKind;
 use crate::verdict::{Rule, Step, Verdict};
@@ -160,6 +161,13 @@ pub fn unsigned(image: &Image<'_>, db: &Database<'_>, dbx: &Database<'_>) -> Opt
     }
     let mut step = Step::new(Rule::NoMatch, Verdict::NotFound);
     let mut alg = None;
+    // A `dbx` question that cannot be asked (no digest at all, no digest of an algorithm `dbx` uses, an entry the
+    // caller could not pass) keeps the answer from being `Allowed`.
+    let unasked = image.digests.is_empty()
+        || dbx.unhandled > 0
+        || !image_hash_hits(dbx.hashes, image.digests, HashPolicy::default())
+            .problems
+            .is_empty();
     for d in image.digests {
         let (rule, result, hit) = match decide(db.hashes, dbx.hashes, d.alg, d.digest) {
             Decision::Forbidden(hit) => (Rule::DbxHash, Verdict::Forbidden, hit),
@@ -175,6 +183,10 @@ pub fn unsigned(image: &Image<'_>, db: &Database<'_>, dbx: &Database<'_>) -> Opt
         if result == Verdict::Forbidden {
             break;
         }
+    }
+    if unasked && step.result != Verdict::Forbidden {
+        step = Step::new(Rule::DbxHash, Verdict::FirmwareDefined);
+        alg = None;
     }
     Some(Unsigned {
         step,

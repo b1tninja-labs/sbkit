@@ -24,6 +24,11 @@ use crate::seam::{
 };
 use crate::verdict::{Rule, Step, Trace, Verdict};
 
+/// The most certificate-table entries evaluated; an image with more is never answered `Allowed`.
+pub const MAX_SIGNATURES: usize = 32;
+/// The most certificates of one chain evaluated; a longer chain is never answered `Allowed`.
+pub const MAX_CHAIN: usize = 32;
+
 /// What the caller's crates supply (D1). Every one is optional; what is missing is reported, never assumed.
 #[derive(Clone, Copy, Default)]
 pub struct Seam<'a> {
@@ -170,7 +175,17 @@ pub fn evaluate(input: &Input<'_>, seam: &Seam<'_>) -> Report {
     }
 
     image_hashes(input, &mut s);
-    for (index, signature) in input.image.signatures.iter().enumerate() {
+    if input.image.signatures.len() > MAX_SIGNATURES {
+        s.blocked = true;
+        s.step(Rule::Signature, Verdict::FirmwareDefined);
+    }
+    for (index, signature) in input
+        .image
+        .signatures
+        .iter()
+        .take(MAX_SIGNATURES)
+        .enumerate()
+    {
         one_signature(input, seam, index, signature, &mut s);
     }
 
@@ -233,12 +248,7 @@ fn image_hashes(input: &Input<'_>, s: &mut State) {
             None,
         );
     }
-    if scan
-        .problems
-        .iter()
-        .any(crate::revocation::Problem::blocks_allow)
-        || input.dbx.unhandled > 0
-    {
+    if !scan.problems.is_empty() || input.dbx.unhandled > 0 {
         s.blocked = true;
         s.step(Rule::DbxHash, Verdict::FirmwareDefined);
     }
@@ -321,6 +331,11 @@ fn one_signature(
         s.blocked = true;
         return;
     }
+    if signer.chain.len() > MAX_CHAIN {
+        note(s, Rule::Signature, Verdict::FirmwareDefined);
+        s.blocked = true;
+        return;
+    }
     if dbx_has_certificates {
         revoked(input, seam, index, &signer, s);
     }
@@ -347,8 +362,13 @@ fn revoked(input: &Input<'_>, seam: &Seam<'_>, index: usize, signer: &SignerResu
         });
         return;
     };
-    let tbs = tbs_hash_hits(reader, hasher, &signer.chain, input.dbx.revocations);
-    let certs = certificate_hits(reader, hasher, &signer.chain, input.dbx.certificates);
+    // The signer certificate is asked about even if the verifier left it out of the chain.
+    let mut chain = signer.chain.clone();
+    if !signer.signer_cert_der.is_empty() && !chain.contains(&signer.signer_cert_der) {
+        chain.push(signer.signer_cert_der.clone());
+    }
+    let tbs = tbs_hash_hits(reader, hasher, &chain, input.dbx.revocations);
+    let certs = certificate_hits(reader, hasher, &chain, input.dbx.certificates);
     let facts = timestamp_facts(input, seam, signer.verified_timestamp.as_ref());
     for hit in &tbs.hits {
         match timestamp_rule(hit.time_of_revocation, &facts) {
@@ -384,12 +404,7 @@ fn revoked(input: &Input<'_>, seam: &Seam<'_>, index: usize, signer: &SignerResu
             Some(hit.chain_index),
         );
     }
-    if tbs
-        .problems
-        .iter()
-        .chain(&certs.problems)
-        .any(crate::revocation::Problem::blocks_allow)
-    {
+    if !tbs.problems.is_empty() || !certs.problems.is_empty() {
         s.blocked = true;
         s.trace.push(Step {
             signature: Some(index),
@@ -398,29 +413,41 @@ fn revoked(input: &Input<'_>, seam: &Seam<'_>, index: usize, signer: &SignerResu
     }
 }
 
-/// What `dbt` and `dbx` say about the timestamp authority. An authority `dbx` cannot be asked about counts as forbidden.
+/// What `dbt` and `dbx` say about the timestamp authority's chain. 32.5.1 wants the timestamp verified against `dbt`
+/// **and** `dbx`, so `dbx` is asked about every certificate of that chain by all three of its certificate rules. A
+/// chain that is missing, too long, or that `dbx` cannot be asked about counts as forbidden.
 fn timestamp_facts(
     input: &Input<'_>,
     seam: &Seam<'_>,
     evidence: Option<&TimestampEvidence>,
 ) -> TimestampFacts {
-    let tsa = evidence.and_then(|e| e.tsa_cert_der.as_deref());
-    let authorised = tsa.is_some_and(|t| input.dbt.certificates.iter().any(|c| c.der == t));
-    let forbidden = tsa.is_some_and(|t| {
-        if input.dbx.certificates.iter().any(|c| c.der == t) {
-            return true;
-        }
-        let (Some(reader), Some(hasher)) = (seam.reader, seam.hasher) else {
-            return true;
-        };
-        let scan = tbs_hash_hits(reader, hasher, &[t], input.dbx.revocations);
-        !scan.hits.is_empty()
-            || scan
-                .problems
-                .iter()
-                .any(crate::revocation::Problem::blocks_allow)
-    });
+    let chain: &[Vec<u8>] = evidence.map_or(&[], |e| &e.tsa_chain);
+    let authorised = chain
+        .iter()
+        .any(|t| input.dbt.certificates.iter().any(|c| c.der == t.as_slice()));
+    let forbidden = evidence.is_some() && timestamp_forbidden(input, seam, chain);
     TimestampFacts::from_evidence(input.timestamps_supported, evidence, authorised, forbidden)
+}
+
+fn timestamp_forbidden(input: &Input<'_>, seam: &Seam<'_>, chain: &[Vec<u8>]) -> bool {
+    if chain.is_empty() || chain.len() > MAX_CHAIN {
+        return true;
+    }
+    if chain
+        .iter()
+        .any(|t| input.dbx.certificates.iter().any(|c| c.der == t.as_slice()))
+    {
+        return true;
+    }
+    let (Some(reader), Some(hasher)) = (seam.reader, seam.hasher) else {
+        return true;
+    };
+    let tbs = tbs_hash_hits(reader, hasher, chain, input.dbx.revocations);
+    let certs = certificate_hits(reader, hasher, chain, input.dbx.certificates);
+    !(tbs.hits.is_empty()
+        && certs.hits.is_empty()
+        && tbs.problems.is_empty()
+        && certs.problems.is_empty())
 }
 
 fn sbat_stage(i: &SbatInput<'_>) -> SbatStage {

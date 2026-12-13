@@ -22,7 +22,7 @@ fn evidence() -> TimestampEvidence {
         hour: 4,
         minute: 5,
         second: 6,
-        tsa_cert_der: Some(b"tsa".to_vec()),
+        tsa_chain: vec![b"tsa".to_vec()],
     }
 }
 

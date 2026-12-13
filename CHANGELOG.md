@@ -12,6 +12,7 @@
 - SBAT: the missing-section rule by loader kind, `SbatPolicy` values, level datestamp; a 4096-row cap in the parsers.
 - `evaluate`: one verdict and a trace from the image, `db`, `dbx`, `dbt`, the modes and SBAT, over traits the caller
   implements for PKCS #7, certificate fields and hashing. Includes the `dbx` certificate and timestamp rules.
+- The caller's verifier must report complete chains (see `seam`); sbkit cannot detect a certificate left out.
 - Still no signature or certificate verification of its own: without a caller-supplied verifier a signed image is not
   reported "allowed" where `dbx` could revoke it.
 

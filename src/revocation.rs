@@ -3,7 +3,7 @@
 //! `sb.dbt.timestamps`; UEFI 2.11 32.5.1 and 32.5.3.3).
 //!
 //! Nothing here reaches a verdict. Each function says what matched and what it could not ask; the caller turns that into
-//! [`verdict::Step`](crate::verdict::Step)s. A [`Scan`] with a [`Problem`] that [`Problem::blocks_allow`] must never end
+//! [`verdict::Step`](crate::verdict::Step)s. A [`Scan`] with any [`Problem`] must never end
 //! in "allowed": the question `dbx` puts was not answered, so the answer is at best
 //! [`Verdict::FirmwareDefined`](crate::verdict::Verdict::FirmwareDefined).
 
@@ -62,17 +62,6 @@ pub enum Problem {
         /// The length of the hash given.
         got: usize,
     },
-}
-
-impl Problem {
-    /// True when the problem leaves a `dbx` question unanswered, so the image must not be reported as allowed.
-    ///
-    /// False only for [`Problem::WrongHashLength`]: an entry of the wrong size is ignored with a reason (see
-    /// [`types`](crate::types)), it is not a question about the image.
-    #[must_use]
-    pub const fn blocks_allow(&self) -> bool {
-        !matches!(self, Self::WrongHashLength { .. })
-    }
 }
 
 /// What one rule found.
