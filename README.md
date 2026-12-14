@@ -2,7 +2,7 @@
 
 Secure Boot checks as pure computation: no firmware access, no file I/O, `no_std` with `alloc`, no dependencies, no `unsafe`.
 
-**Version 0.1.0 does exactly two things:**
+**Version 0.1 does exactly two things** (use 0.1.1 or later: 0.1.0 has an SBAT parser bug, see `CHANGELOG.md`):
 
 1. **Digest lookup.** Given an image digest and the hash entries of `db` and `dbx` (UEFI 2.11 32.5.3.3), say whether `dbx`
    holds it (forbidden, and `dbx` wins over `db`), `db` holds it, or neither, and which entry matched.

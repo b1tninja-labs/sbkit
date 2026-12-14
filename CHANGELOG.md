@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 (SBAT parser fix)
+
+- **Fix:** the SBAT parser stopped at the first NUL, but shim reads past a NUL that follows a blank line or a CRLF. A
+  crafted `.sbat` section or `SbatLevel` payload could therefore pass in 0.1.0 while shim refuses it. Upgrade if you use
+  `sbat`, or `sbkit-cli sbat` or `check --sbat-level`. No API change.
+
 ## 0.1.0 (first release: digest lookup and SBAT only)
 
 This release verifies no signature and no certificate; see the README.

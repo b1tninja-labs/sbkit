@@ -12,11 +12,11 @@ version = "0.1.0"
 
 [[package]]
 name = "sbkit"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "sbkit-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "efikit",
  "pekit",

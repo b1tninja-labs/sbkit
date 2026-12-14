@@ -2,8 +2,8 @@
 //!
 //! SBAT is shim's mechanism, not part of UEFI Secure Boot policy. The rules here are read from `rhboot/shim` at commit
 //! 70f6c63f (`sbat.c`, `csv.c`, `include/sbat.h`; web-read, see `docs/sources.md`): the text is split into lines on CR
-//! or LF with empty lines skipped, a leading UTF-8 byte order mark is skipped, parsing stops at the first NUL (a
-//! section is padded with NULs), fields are split on commas, no quoting is recognised, and an empty field refuses the
+//! or LF with empty lines skipped, a leading UTF-8 byte order mark is skipped, a NUL ends the text only where
+//! shim's loop ends it (a section is padded with NULs; a NUL after a blank line or a CRLF is stepped over), fields are split on commas, no quoting is recognised, and an empty field refuses the
 //! whole text. Where this reading is unverified against shim's `strntoken` (empty tokens, quoting) the tests say so.
 
 use alloc::vec::Vec;
@@ -61,11 +61,35 @@ pub struct LevelEntry<'a> {
 /// Split SBAT text into rows of at most `max` columns, per `csv.c`.
 fn rows(data: &[u8], max: usize) -> Result<Vec<Vec<&str>>, Error> {
     let data = data.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(data);
-    let end = data.iter().position(|&b| b == 0).unwrap_or(data.len());
-    let text = core::str::from_utf8(&data[..end]).map_err(|_| Error::NotUtf8)?;
+    let delimiter = |b: &u8| matches!(b, b'\r' | b'\n');
     let mut out = Vec::new();
-    for line in text.split(['\r', '\n']).filter(|l| !l.is_empty()) {
+    let mut pos = 0;
+    // csv.c's loop: skip delimiters, and if that lands on a NUL step past it and carry on; a NUL anywhere else ends
+    // the text.
+    while data.get(pos).is_some_and(|&b| b != 0) {
+        while data.get(pos).is_some_and(delimiter) {
+            pos += 1;
+        }
+        match data.get(pos) {
+            None => break,
+            Some(0) => {
+                pos += 1;
+                continue;
+            }
+            Some(_) => {}
+        }
+        let rest = &data[pos..];
+        let len = rest
+            .iter()
+            .position(|b| *b == 0 || delimiter(b))
+            .unwrap_or(rest.len());
+        let line = core::str::from_utf8(&rest[..len]).map_err(|_| Error::NotUtf8)?;
         out.push(line.split(',').take(max).collect());
+        pos += len;
+        if data.get(pos).is_none_or(|&b| b == 0) {
+            break;
+        }
+        pos += 1;
     }
     Ok(out)
 }

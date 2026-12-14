@@ -149,3 +149,32 @@ fn policy_values_are_pinned() {}
 #[test]
 #[ignore = "sb.sbat.level-payload: open"]
 fn level_history_entries_parse() {}
+
+#[test]
+fn a_nul_after_a_blank_line_does_not_hide_later_rows() {
+    // shim's csv.c consumes a NUL it meets after skipping blank delimiters and reads on; stopping there would pass an
+    // image, or a level, that shim refuses.
+    let level = parse_level(LEVEL).unwrap();
+    let image = parse_image(b"sbat,1,a,b,c,d\r\n\0grub,1,a,b,c,d\n").unwrap();
+    assert_eq!(image.len(), 2);
+    assert!(matches!(evaluate(&image, &level), Verdict::Revoked { .. }));
+    let hidden = parse_level(b"sbat,1,2026102600\n\n\0grub,7\n").unwrap();
+    assert_eq!(hidden.len(), 2);
+    let grub = parse_image(GRUB_IMAGE).unwrap();
+    assert!(matches!(evaluate(&grub, &hidden), Verdict::Revoked { .. }));
+    assert_eq!(parse_level(b"\n\0shim,4\n").unwrap().len(), 1);
+}
+
+#[test]
+fn a_nul_ending_a_line_or_following_its_terminator_ends_the_text() {
+    for text in [
+        &b"grub,7\0shim,4\n"[..],
+        b"grub,7\n\0shim,4\n",
+        b"grub,7\n\n\0\0shim,4\n",
+        b"\0grub,7\n",
+    ] {
+        let rows = parse_level(text).unwrap();
+        assert!(rows.iter().all(|r| r.component == "grub"), "{text:?}");
+    }
+    assert_eq!(parse_level(b"\0grub,7\n").unwrap().len(), 0);
+}

@@ -1,6 +1,6 @@
 [package]
 name = "sbkit"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.85"
 description = "Secure Boot checks without firmware access: image-digest lookup in db and dbx hash entries and SBAT generation comparison; verifies no signature or certificate"
