@@ -152,8 +152,7 @@ pub struct Unsigned {
 /// lists. No certificate entry is read. Whether policy is enforced at all is the caller's question
 /// ([`crate::mode`]).
 ///
-/// [`Image::signatures`] holds only the PKCS #7 blobs, so an image whose certificate table has only other forms is
-/// also answered here; the hash rule applies to it regardless (Table 32.4).
+/// [`Image::signatures`] holds every certificate-table entry, so this answers only an image with none; pass them all.
 #[must_use]
 pub fn unsigned(image: &Image<'_>, db: &Database<'_>, dbx: &Database<'_>) -> Option<Unsigned> {
     if !image.signatures.is_empty() {

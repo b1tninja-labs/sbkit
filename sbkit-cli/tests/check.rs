@@ -285,3 +285,45 @@ fn many_matches_are_counted_not_listed() {
     );
     assert!(out.len() < 4000, "output is bounded: {}", out.len());
 }
+
+#[test]
+fn unchecked_dbx_entries_withhold_the_allowed_decision() {
+    let d = [0x5Au8; 32];
+    let db = file("db4", &list(SignatureType::Sha256, &sha256_entry(&d)));
+    let dbx = file(
+        "dbx4",
+        &list(
+            SignatureType::X509,
+            &[([1; 16], vec![0x30, 0x03, 0x02, 0x01, 0x00])],
+        ),
+    );
+    // A bare digest says nothing about signatures, so a dbx certificate entry might apply.
+    let (code, out, _) = run(&["--digest", &hex(&d), "--db", &db, "--dbx", &dbx]);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("hash decision: no-hash-decision") && out.contains("not reported allowed"),
+        "{out}"
+    );
+    // The same for a signed image whose digest is in db, and not for an unsigned one.
+    for (signed, expected) in [(true, "no-hash-decision"), (false, "allowed-by-db-hash")] {
+        let img = file(&format!("x509-{signed}.efi"), &image(GRUB, signed));
+        let (_, out, _) = run(&["--image", &img]);
+        let digest = out
+            .split("SHA-256 ")
+            .nth(1)
+            .and_then(|s| s.get(..64))
+            .unwrap_or_else(|| panic!("no digest in {out}"));
+        let bytes: Vec<u8> = (0..32)
+            .map(|i| u8::from_str_radix(&digest[2 * i..2 * i + 2], 16).unwrap())
+            .collect();
+        let db = file(
+            &format!("db-{signed}"),
+            &list(
+                SignatureType::Sha256,
+                &sha256_entry(&bytes.try_into().unwrap()),
+            ),
+        );
+        let (_, out, _) = run(&["--image", &img, "--db", &db, "--dbx", &dbx]);
+        assert!(out.contains(&format!("hash decision: {expected}")), "{out}");
+    }
+}

@@ -4,7 +4,7 @@
 mod common;
 
 use common::eval::{DIGEST, Scenario, pkcs};
-use sbkit::evaluate::{SbatInput, SbatStage};
+use sbkit::evaluate::{SbatInput, SbatSection, SbatStage};
 use sbkit::hash::{HashAlg, HashEntry};
 use sbkit::model::CertEntry;
 use sbkit::sbat::{LoaderKind, parse_image, parse_level};
@@ -79,7 +79,7 @@ fn sbat_revocation_is_its_own_stage() {
     let scenario = Scenario {
         db_hashes: vec![HashEntry::new([1; 16], HashAlg::Sha256, &DIGEST).unwrap()],
         sbat: Some(SbatInput {
-            image: Some(&image),
+            image: SbatSection::Rows(&image),
             level: &level,
             loader: LoaderKind::Shim,
         }),
@@ -97,7 +97,7 @@ fn sbat_revocation_is_its_own_stage() {
     let missing = Scenario {
         db_hashes: scenario.db_hashes.clone(),
         sbat: Some(SbatInput {
-            image: None,
+            image: SbatSection::Missing,
             level: &level,
             loader: LoaderKind::Shim,
         }),

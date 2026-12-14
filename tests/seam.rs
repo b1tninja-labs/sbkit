@@ -62,6 +62,7 @@ impl Pkcs7Verifier for FakeVerifier {
 
 fn request<'a>(sig: &'a [u8], digest: &'a [u8], alg: HashAlg) -> VerifyRequest<'a> {
     VerifyRequest {
+        candidates: &[],
         signature: sig,
         digest,
         alg,

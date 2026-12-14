@@ -84,6 +84,12 @@ pub struct VerifyRequest<'a> {
     /// it found **even when it ends outside this set**, because sbkit does the matching itself, and `dbx` revocation
     /// must be checked on signatures that `db` does not authorise too.
     pub trust: &'a [&'a [u8]],
+    /// The `dbx` and `dbt` certificates, as material for building paths and **never as anchors**: nothing is trusted
+    /// for being here. A verifier must use them to complete the signer's chain and the timestamp authority's chain, so
+    /// that an issuer left out of the `SignedData` but listed in `dbx` is still found (32.5.3.3 C), and report it in
+    /// the chain it returns. `EFI_CERT_X509_SHA*` entries are only hashes and cannot be supplied this way: an issuer
+    /// that is neither embedded nor listed as a certificate stays unseen.
+    pub candidates: &'a [&'a [u8]],
 }
 
 /// A verified timestamp, as the verifier reports it. sbkit does not verify RFC 3161 tokens; this is evidence a
@@ -115,7 +121,8 @@ pub struct TimestampEvidence {
 pub struct SignerResult {
     /// The signer certificate, DER.
     pub signer_cert_der: Vec<u8>,
-    /// **Every** certificate on every path from the signer that can be built from the `SignedData` and the anchors, DER,
+    /// **Every** certificate on every path from the signer that can be built from the `SignedData`, the anchors and
+    /// [`VerifyRequest::candidates`], DER,
     /// the signer certificate first. It must not stop at a trust anchor, and a second (cross-signed) path belongs in it
     /// too: `dbx` forbids "any certificate in the signing chain" (32.5.3.3 B and C), and a certificate left out here is
     /// never checked. sbkit cannot detect an incomplete chain. sbkit matches these against `db` and `dbx`; it does not build or

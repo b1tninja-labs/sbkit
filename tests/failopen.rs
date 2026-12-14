@@ -6,9 +6,10 @@ mod common;
 use common::eval::{DIGEST, Scenario, pkcs};
 use common::fake_hash;
 use sbkit::authorize::unsigned;
-use sbkit::evaluate::{MAX_CHAIN, MAX_SIGNATURES};
+use sbkit::evaluate::{MAX_CHAIN, MAX_SIGNATURES, SbatInput, SbatSection, SbatStage};
 use sbkit::hash::{HashAlg, HashEntry};
 use sbkit::model::{CertEntry, Database, Image, ImageDigest, RevocationEntry, Time};
+use sbkit::sbat::{LoaderKind, parse_level};
 use sbkit::seam::TimestampEvidence;
 use sbkit::verdict::Verdict;
 
@@ -141,4 +142,57 @@ fn oversize_signature_tables_and_chains_are_never_allowed() {
         ..Scenario::default()
     };
     assert_eq!(deep.run().verdict, Verdict::FirmwareDefined);
+}
+
+#[test]
+fn a_dbx_issuer_that_the_signature_does_not_embed_is_found() {
+    const CA: &[u8] = b"root:1:ca";
+    let db_certs = vec![CertEntry {
+        owner: [1; 16],
+        der: LEAF,
+    }];
+    let clean = Scenario {
+        signatures: vec![pkcs(LEAF)],
+        db_certs: db_certs.clone(),
+        ..Scenario::default()
+    };
+    assert_eq!(clean.run().verdict, Verdict::Allowed);
+    let revoked = Scenario {
+        signatures: vec![pkcs(LEAF)],
+        db_certs,
+        dbx_certs: vec![CertEntry {
+            owner: [4; 16],
+            der: CA,
+        }],
+        ..Scenario::default()
+    };
+    assert_eq!(revoked.run().verdict, Verdict::Forbidden);
+    // The same for the timestamp authority: its issuer is only in dbx, so the timestamp rescues nothing.
+    let tbs = fake_hash(HashAlg::Sha256, b"leaf");
+    let mut stamped = rescued_scenario(&tbs, stamp(&[TSA]));
+    assert_eq!(stamped.run().verdict, Verdict::Allowed);
+    stamped.dbx_certs = vec![CertEntry {
+        owner: [4; 16],
+        der: TSA_CA,
+    }];
+    assert_eq!(stamped.run().verdict, Verdict::Forbidden);
+}
+
+#[test]
+fn an_unreadable_sbat_section_is_refused() {
+    let level = parse_level(b"grub,1\n").unwrap();
+    for loader in [LoaderKind::Shim, LoaderKind::ShimLockProtocol] {
+        let scenario = Scenario {
+            db_hashes: vec![HashEntry::new([1; 16], HashAlg::Sha256, &DIGEST).unwrap()],
+            sbat: Some(SbatInput {
+                image: SbatSection::Unreadable,
+                level: &level,
+                loader,
+            }),
+            ..Scenario::default()
+        };
+        let report = scenario.run();
+        assert_eq!(report.verdict, Verdict::Forbidden);
+        assert_eq!(report.sbat, Some(SbatStage::Unreadable));
+    }
 }

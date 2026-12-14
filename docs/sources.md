@@ -192,3 +192,10 @@ was read directly; msdocs likewise). Results that change or add to what the rows
   sha does not resolve on the GitHub contents API): `pe.c` `verify_sbat_section`, `verify.c` `shim_verify` and `loader-proto.c`
   (where `in_protocol` is set), `include/sbat.h`, `include/sbat_var_defs.h`, `sbat.c`, `csv.c`. `mok.c` (`SbatLevelRT`
   mirroring) was **not** read. Copies are outside the repository.
+
+## Source state, 2026-12-13 (supersedes the "not loaded" and "no tool" notes above)
+
+`primarysource` now serves `uefi` (UEFI 2.11 through `uefi_read`; `uefi_search` failed on an old index), `msdocs`
+(including `authenticode-pe` and `pe-format`, which resolves collection 6) and `tianocore` (documents only, no edk2
+source). No imported source describes edk2's image verification, holds shim or `secureboot_objects`, or lists
+Microsoft's Secure Boot authorities, so the rows that need those stay open.

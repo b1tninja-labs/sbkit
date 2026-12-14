@@ -13,6 +13,10 @@
 - `evaluate`: one verdict and a trace from the image, `db`, `dbx`, `dbt`, the modes and SBAT, over traits the caller
   implements for PKCS #7, certificate fields and hashing. Includes the `dbx` certificate and timestamp rules.
 - The caller's verifier must report complete chains (see `seam`); sbkit cannot detect a certificate left out.
+- The verifier is also given the `dbx` and `dbt` certificates to complete chains with, so an issuer in `dbx` that the
+  signature does not embed is found. A `.sbat` section that does not parse can be passed as such and is refused.
+- **Fix, affects 0.1.0:** `sbkit-cli check` could report `allowed-by-db-hash` for a signed image although `dbx` held
+  certificate entries it had not checked.
 - Still no signature or certificate verification of its own: without a caller-supplied verifier a signed image is not
   reported "allowed" where `dbx` could revoke it.
 

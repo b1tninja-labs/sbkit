@@ -40,12 +40,25 @@ pub struct Seam<'a> {
     pub hasher: Option<&'a dyn Hasher>,
 }
 
-/// The SBAT inputs. `image` is `None` when the image has no `.sbat` section.
+/// What is known about the image's `.sbat` section.
+#[derive(Clone, Copy, Debug)]
+pub enum SbatSection<'a> {
+    /// The image has no `.sbat` section.
+    Missing,
+    /// There is a section but it could not be parsed (an error of [`sbat::parse_image`]). Always refused. sbkit
+    /// refuses text that is not UTF-8, which is stricter than the parsing rule it follows.
+    Unreadable,
+    /// The parsed rows.
+    Rows(&'a [ImageEntry<'a>]),
+}
+
+/// The SBAT inputs.
 #[derive(Clone, Copy, Debug)]
 pub struct SbatInput<'a> {
-    /// The parsed `.sbat` rows.
-    pub image: Option<&'a [ImageEntry<'a>]>,
-    /// The parsed `SbatLevel` payload.
+    /// The image's `.sbat` section.
+    pub image: SbatSection<'a>,
+    /// The parsed `SbatLevel` payload. A payload that does not parse has no representation here: do not pass an empty
+    /// level for it, treat the image as not checked.
     pub level: &'a [LevelEntry<'a>],
     /// Which loader is modelled (it matters only for a missing section).
     pub loader: LoaderKind,
@@ -93,6 +106,8 @@ pub enum SbatStage {
     },
     /// The image has no `.sbat` section and this loader refuses that.
     MissingSection,
+    /// The image's `.sbat` section could not be parsed.
+    Unreadable,
 }
 
 /// The answer of [`evaluate`].
@@ -294,6 +309,13 @@ fn one_signature(
         return;
     }
     let trust: Vec<&[u8]> = input.db.certificates.iter().map(|c| c.der).collect();
+    let candidates: Vec<&[u8]> = input
+        .dbx
+        .certificates
+        .iter()
+        .chain(input.dbt.certificates)
+        .map(|c| c.der)
+        .collect();
     let mut outcome = Outcome::NeedsVerifier;
     let mut used_alg: Option<HashAlg> = None;
     for d in input.image.digests {
@@ -304,6 +326,7 @@ fn one_signature(
                 digest: d.digest,
                 alg: d.alg,
                 trust: &trust,
+                candidates: &candidates,
             },
         );
         used_alg = Some(d.alg);
@@ -452,7 +475,8 @@ fn timestamp_forbidden(input: &Input<'_>, seam: &Seam<'_>, chain: &[Vec<u8>]) ->
 
 fn sbat_stage(i: &SbatInput<'_>) -> SbatStage {
     match i.image {
-        Some(rows) => match sbat::evaluate(rows, i.level) {
+        SbatSection::Unreadable => SbatStage::Unreadable,
+        SbatSection::Rows(rows) => match sbat::evaluate(rows, i.level) {
             sbat::Verdict::Pass => SbatStage::Pass,
             sbat::Verdict::Revoked {
                 component,
@@ -468,7 +492,7 @@ fn sbat_stage(i: &SbatInput<'_>) -> SbatStage {
                 image,
             },
         },
-        None => match sbat::evaluate_missing_section(i.level, i.loader) {
+        SbatSection::Missing => match sbat::evaluate_missing_section(i.level, i.loader) {
             MissingSection::Accepted => SbatStage::Pass,
             MissingSection::Refused => SbatStage::MissingSection,
         },
