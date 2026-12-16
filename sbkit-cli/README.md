@@ -1,9 +1,8 @@
 # sbkit-cli
 
 A read-only command-line front end of `sbkit`, with `efikit` (signature lists) and `pekit` (PE sections, certificate table,
-Authenticode digest ranges) as path dependencies. No third-party crate, no argument-parsing crate, no `unsafe`. Not
-published (`publish = false`); it cannot be built from a clone of the sbkit repository alone while its dependencies are
-path dependencies (`docs/publishing.md`).
+Authenticode digest ranges) as path dependencies. No third-party crate, no argument-parsing crate, no `unsafe`. Published on crates.io; in the repository
+its dependencies are path dependencies, so a clone needs `pekit` and `efikit` beside it (`docs/publishing.md`).
 
 ```text
 sbkit-cli check [--image FILE | --digest HEX] [--db FILE] [--dbx FILE]
@@ -24,8 +23,9 @@ certificate table entries, reads the `.sbat` section and compares it with the le
 
 What it **does not do** (printed with every report): verify any PKCS #7 signature; build or check an X.509 chain, so no
 `EFI_CERT_X509` entry is matched and no `EFI_CERT_X509_SHA*` revocation entry is evaluated; read timestamps or `dbt`;
-read the mode variables; reproduce any one firmware. Because of that a signed image is never reported "allowed": at
-best `allowed-by-db-hash` with a caveat, and `no-hash-decision` when no hash entry matches. Only SHA-256 is computed from
+read the mode variables; reproduce any one firmware. Because of that it answers `no-hash-decision` rather than
+`allowed-by-db-hash` while `dbx` holds entries it did not check that could forbid the image (certificate entries, unless
+the image is known to be unsigned). Only SHA-256 is computed from
 an image; for an image signed with another digest, pass `--digest`.
 
 Bounds: image at most 256 MiB, each database 64 MiB, SBAT text 1 MiB; at most 16 matches, certificate entries or SBAT rows

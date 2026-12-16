@@ -2,8 +2,8 @@
 //! `.sbat` section against an `SbatLevel` payload, with each step recorded as data and rendered as text or JSON.
 //!
 //! What it models: the hash rules of UEFI 2.11 32.5.3.3 (dbx wins) and shim's SBAT comparison. What it does not do:
-//! verify any PKCS #7 signature or X.509 chain, so no certificate entry is ever evaluated and a signed image is never
-//! reported "allowed". It reads files only, never writes, and caps every input and every list it prints.
+//! verify any PKCS #7 signature or X.509 chain, so no certificate entry is ever evaluated. An image is not reported "allowed"
+//! while `dbx` holds entries that could forbid it and were not checked. It reads files only, never writes, and caps every input and every list it prints.
 #![allow(clippy::too_many_lines, clippy::similar_names)] // one straight-line report; `db` and `dbx` are UEFI's names
 
 use std::fmt::Write as _;
@@ -191,6 +191,13 @@ fn counts(name: &str, db: &Db<'_>) -> String {
         db.other,
         db.bad_size
     )
+}
+
+/// Whether `dbx` holds entries this tool did not check that could forbid the image: entries of another or wrong-sized
+/// kind, or certificate entries unless the image is known to carry no signature (a bare digest says nothing about that).
+fn unchecked_dbx(dbx: Option<&Db<'_>>, image: Option<&Image<'_>>) -> bool {
+    let unsigned = image.is_some_and(|i| i.certificates().is_none());
+    dbx.is_some_and(|d| d.other + d.bad_size > 0 || (d.x509 + d.x509_sha > 0 && !unsigned))
 }
 
 /// Every entry equal to `digest` of `alg`: the first `LIST_CAP` described, the rest counted.
@@ -447,6 +454,11 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
                 "the digest is in db and in dbx; dbx wins".into(),
             );
         }
+    } else if allowed && unchecked_dbx(dbx.as_ref(), image.as_ref()) {
+        r.caveats.push(
+            "the digest is in db, but dbx holds entries that were not checked and could forbid the image, so it is not reported allowed"
+                .into(),
+        );
     } else if allowed {
         r.decision = "allowed-by-db-hash";
         if image.as_ref().is_some_and(|i| i.certificates().is_some()) {
