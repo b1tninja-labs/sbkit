@@ -9,6 +9,7 @@ pub mod hash;
 pub mod ieit;
 pub mod mode;
 pub mod model;
+pub mod ms;
 pub mod revocation;
 pub mod sbat;
 pub mod seam;

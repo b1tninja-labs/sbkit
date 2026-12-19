@@ -22,6 +22,8 @@
 - **Fix, affects 0.1.0:** `sbkit-cli check` could report `allowed-by-db-hash` for a signed image although a `dbx` dump
   it was given held certificate entries (or hash entries of another algorithm) it had not checked; with no `--dbx` it
   now says so.
+- Microsoft authorities (`ms`): name a certificate by bytes against a caller-supplied `(name, DER)` table and report expiry from a
+  caller-read `notAfter`. The library holds no table of names or dates; the rows stay open for the real data.
 - Still no signature or certificate verification of its own: without a caller-supplied verifier a signed image is not
   reported "allowed" where `dbx` could revoke it.
 
