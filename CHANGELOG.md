@@ -6,7 +6,7 @@
   crafted `.sbat` section or `SbatLevel` payload could therefore pass in 0.1.0 while shim refuses it. Upgrade if you use
   `sbat`, or `sbkit-cli sbat` or `check --sbat-level`. No API change.
 - **Fix in `sbkit-cli`:** `check` could report `allowed-by-db-hash` for a signed image although `dbx` held certificate
-  entries it had not checked. It now answers `no-hash-decision` in that case (and for a bare `--digest` with such entries).
+  entries (or hash entries of another algorithm) it had not checked. It now answers `no-hash-decision` in that case, including for a bare `--digest`, and says so when no `--dbx` was given.
 
 ## 0.1.0 (first release: digest lookup and SBAT only)
 
