@@ -10,7 +10,7 @@ use crate::model::{Database, Image};
 use crate::revocation::{HashPolicy, image_hash_hits};
 use crate::seam::SignerResult;
 use crate::types::EntryKind;
-use crate::verdict::{Rule, Step, Verdict};
+use crate::verdict::{Reason, Rule, Shortfall, Step, Verdict};
 
 /// `wCertificateType` for PKCS #7 signed data in the Authenticode format (UEFI 2.11 32.2.4.1).
 pub const WIN_CERT_TYPE_PKCS_SIGNED_DATA: u16 = 0x0002;
@@ -162,11 +162,18 @@ pub fn unsigned(image: &Image<'_>, db: &Database<'_>, dbx: &Database<'_>) -> Opt
     let mut alg = None;
     // A `dbx` question that cannot be asked (no digest at all, no digest of an algorithm `dbx` uses, an entry the
     // caller could not pass) keeps the answer from being `Allowed`.
-    let unasked = image.digests.is_empty()
-        || dbx.unhandled > 0
-        || !image_hash_hits(dbx.hashes, image.digests, HashPolicy::default())
-            .problems
-            .is_empty();
+    let unasked = if image.digests.is_empty() {
+        Some(Shortfall::NoDigest)
+    } else if dbx.unhandled > 0 {
+        Some(Shortfall::UnhandledDatabaseEntries)
+    } else if !image_hash_hits(dbx.hashes, image.digests, HashPolicy::default())
+        .problems
+        .is_empty()
+    {
+        Some(Shortfall::DbxHashUnanswerable)
+    } else {
+        None
+    };
     for d in image.digests {
         let (rule, result, hit) = match decide(db.hashes, dbx.hashes, d.alg, d.digest) {
             Decision::Forbidden(hit) => (Rule::DbxHash, Verdict::Forbidden, hit),
@@ -183,8 +190,8 @@ pub fn unsigned(image: &Image<'_>, db: &Database<'_>, dbx: &Database<'_>) -> Opt
             break;
         }
     }
-    if unasked && step.result != Verdict::Forbidden {
-        step = Step::new(Rule::DbxHash, Verdict::FirmwareDefined);
+    if let (Some(missing), true) = (unasked, step.result != Verdict::Forbidden) {
+        step = Step::firmware(Rule::DbxHash, Reason::CouldNotAsk(missing));
         alg = None;
     }
     Some(Unsigned {

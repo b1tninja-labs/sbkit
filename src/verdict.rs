@@ -16,7 +16,8 @@ pub enum Verdict {
     NotEnforced,
     /// A certificate question could not be asked because no verifier was supplied.
     NeedsVerifier,
-    /// The specification leaves this case to the firmware; see the trace.
+    /// The answer is not `Allowed` and sbkit does not decide it; see the trace. Every [`Step`] with this result carries a
+    /// [`Reason`] that says whether UEFI leaves the point to the firmware or sbkit could not ask the question.
     FirmwareDefined,
 }
 
@@ -70,6 +71,99 @@ impl Rule {
     }
 }
 
+/// Why a step is [`Verdict::FirmwareDefined`]. The two kinds are different statements: one is about UEFI, the other
+/// about what the caller gave sbkit. Neither ever allows the image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Reason {
+    /// UEFI leaves this point to the firmware.
+    LeftToFirmware(Gap),
+    /// UEFI has a rule, but sbkit could not put the question: something was missing or beyond what sbkit handles.
+    CouldNotAsk(Shortfall),
+}
+
+impl Reason {
+    /// The section or source that bears on the reason. For [`Reason::CouldNotAsk`] it is the rule whose question went
+    /// unasked, not a claim that UEFI is silent.
+    #[must_use]
+    pub const fn cite(self) -> &'static str {
+        match self {
+            Self::LeftToFirmware(g) => g.cite(),
+            Self::CouldNotAsk(m) => m.cite(),
+        }
+    }
+}
+
+/// A point UEFI does not decide (recorded in `docs/sources.md`, "What UEFI says and does not say").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Gap {
+    /// An image has several signatures and one of them fails verification: the text does not say whether a bad but
+    /// unused signature blocks the others.
+    FailingSignatureAmongSeveral,
+}
+
+impl Gap {
+    /// The section the gap is in.
+    #[must_use]
+    pub const fn cite(self) -> &'static str {
+        match self {
+            Self::FailingSignatureAmongSeveral => {
+                "UEFI 2.11 32.2.4 (silent on a failing signature among several; docs/sources.md)"
+            }
+        }
+    }
+}
+
+/// What sbkit lacked or could not handle when it could not ask a question.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Shortfall {
+    /// The caller passed no image digest, so no hash entry could be compared.
+    NoDigest,
+    /// The caller passed no digest of an algorithm that a `dbx` hash entry uses, or an entry was the wrong size.
+    DbxHashUnanswerable,
+    /// `Database::unhandled` is above zero: the caller could not pass some `dbx` entries.
+    UnhandledDatabaseEntries,
+    /// A `dbx` certificate question could not be answered (unreadable certificate, hash failure, empty chain, or a
+    /// wrong-sized entry).
+    DbxCertificateUnanswerable,
+    /// More signatures than [`crate::evaluate::MAX_SIGNATURES`].
+    TooManySignatures,
+    /// A signing chain longer than [`crate::evaluate::MAX_CHAIN`].
+    ChainTooLong,
+    /// The verifier lacks a capability the signature needs.
+    VerifierUnsupported,
+    /// The verifier reported that the signature does not verify.
+    VerificationFailed,
+    /// The signature's signed digest algorithm is not the one sbkit verified with.
+    DigestAlgorithmMismatch,
+    /// A certificate-table entry of a type sbkit does not read, so its revocation cannot be checked.
+    UnknownCertificateType,
+    /// The mode variables fit no state of Figure 32.4, so sbkit does not know whether policy applies.
+    InconsistentModes,
+}
+
+impl Shortfall {
+    /// The rule whose question was not asked.
+    #[must_use]
+    pub const fn cite(self) -> &'static str {
+        match self {
+            Self::NoDigest | Self::DbxHashUnanswerable | Self::UnhandledDatabaseEntries => {
+                Rule::DbxHash.cite()
+            }
+            Self::DbxCertificateUnanswerable => "UEFI 2.11 32.5.3.3 B, C",
+            Self::TooManySignatures
+            | Self::ChainTooLong
+            | Self::VerifierUnsupported
+            | Self::VerificationFailed
+            | Self::DigestAlgorithmMismatch => Rule::Signature.cite(),
+            Self::UnknownCertificateType => Rule::CertificateType.cite(),
+            Self::InconsistentModes => Rule::Mode.cite(),
+        }
+    }
+}
+
 /// One step of the trace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Step {
@@ -85,6 +179,8 @@ pub struct Step {
     pub entry: Option<usize>,
     /// That entry's `SignatureOwner`.
     pub owner: Option<[u8; 16]>,
+    /// Why the step is [`Verdict::FirmwareDefined`]; `None` for every other result.
+    pub reason: Option<Reason>,
 }
 
 impl Step {
@@ -98,6 +194,16 @@ impl Step {
             chain_index: None,
             entry: None,
             owner: None,
+            reason: None,
+        }
+    }
+
+    /// A [`Verdict::FirmwareDefined`] step with the reason it is.
+    #[must_use]
+    pub const fn firmware(rule: Rule, reason: Reason) -> Self {
+        Self {
+            reason: Some(reason),
+            ..Self::new(rule, Verdict::FirmwareDefined)
         }
     }
 }
