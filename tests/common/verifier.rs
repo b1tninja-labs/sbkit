@@ -20,10 +20,23 @@ impl Pkcs7Verifier for LineVerifier {
             .split(|b| *b == b'\n')
             .map(<[u8]>::to_vec)
             .collect();
-        complete(&mut chain, request.candidates);
+        // Path building over the anchors and `dbx` certificates, as the contract says; never over `timestamp_trust`.
+        let signer_pool: Vec<&[u8]> = request
+            .candidates
+            .iter()
+            .chain(request.trust)
+            .copied()
+            .collect();
+        complete(&mut chain, &signer_pool);
         let mut verified_timestamp = self.timestamp.clone();
         if let Some(t) = &mut verified_timestamp {
-            complete(&mut t.tsa_chain, request.candidates);
+            let pool: Vec<&[u8]> = request
+                .candidates
+                .iter()
+                .chain(request.timestamp_trust)
+                .copied()
+                .collect();
+            complete(&mut t.tsa_chain, &pool);
         }
         Ok(SignerResult {
             signer_cert_der: chain[0].clone(),

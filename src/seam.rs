@@ -84,12 +84,16 @@ pub struct VerifyRequest<'a> {
     /// it found **even when it ends outside this set**, because sbkit does the matching itself, and `dbx` revocation
     /// must be checked on signatures that `db` does not authorise too.
     pub trust: &'a [&'a [u8]],
-    /// The `dbx` and `dbt` certificates, as material for building paths and **never as anchors**: nothing is trusted
-    /// for being here. A verifier must use them to complete the signer's chain and the timestamp authority's chain, so
-    /// that an issuer left out of the `SignedData` but listed in `dbx` is still found (32.5.3.3 C), and report it in
-    /// the chain it returns. `EFI_CERT_X509_SHA*` entries are only hashes and cannot be supplied this way: an issuer
-    /// that is neither embedded nor listed as a certificate stays unseen.
+    /// The `dbx` certificates, as material for building paths and **never as anchors**: nothing is trusted for being
+    /// here. A verifier must use them to complete the signer's chain and the timestamp authority's chain, so that an
+    /// issuer left out of the `SignedData` but listed in `dbx` is still found (32.5.3.3 C), and report it in the chain it
+    /// returns. `EFI_CERT_X509_SHA*` entries are only hashes and cannot be supplied this way: an issuer that is neither
+    /// embedded nor listed as a certificate stays unseen. A verifier that enumerates every path may do much work over a
+    /// large `dbx`; sbkit bounds only what it is handed back ([`crate::evaluate::MAX_CHAIN`]).
     pub candidates: &'a [&'a [u8]],
+    /// The `dbt` certificates: anchors for the **timestamp authority's** chain only, as `trust` is for the signer's.
+    /// They are not to be used to build the signer's chain, which they must never help to reach `db`.
+    pub timestamp_trust: &'a [&'a [u8]],
 }
 
 /// A verified timestamp, as the verifier reports it. sbkit does not verify RFC 3161 tokens; this is evidence a

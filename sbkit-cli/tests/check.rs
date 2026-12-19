@@ -327,3 +327,25 @@ fn unchecked_dbx_entries_withhold_the_allowed_decision() {
         assert!(out.contains(&format!("hash decision: {expected}")), "{out}");
     }
 }
+
+#[test]
+fn another_algorithm_in_dbx_or_a_missing_dbx_is_said() {
+    let d = [0x5Au8; 32];
+    let db = file("db5", &list(SignatureType::Sha256, &sha256_entry(&d)));
+    let h = hex(&d);
+    let (_, out, _) = run(&["--digest", &h, "--db", &db]);
+    assert!(
+        out.contains("allowed-by-db-hash") && out.contains("no dbx was given"),
+        "{out}"
+    );
+    // dbx holds only a SHA-384 entry: the SHA-256 digest looked up says nothing about it.
+    let dbx = file(
+        "dbx5",
+        &list(SignatureType::Sha384, &[([1; 16], vec![9u8; 48])]),
+    );
+    let (_, out, _) = run(&["--digest", &h, "--db", &db, "--dbx", &dbx]);
+    assert!(
+        out.contains("hash decision: no-hash-decision") && out.contains("not reported allowed"),
+        "{out}"
+    );
+}

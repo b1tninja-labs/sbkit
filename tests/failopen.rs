@@ -196,3 +196,28 @@ fn an_unreadable_sbat_section_is_refused() {
         assert_eq!(report.sbat, Some(SbatStage::Unreadable));
     }
 }
+
+#[test]
+fn a_dbt_certificate_never_builds_the_signers_chain_to_db() {
+    // leaf <- T (in dbt) <- R (in db). T is neither embedded nor in db, so no path from the signature to db exists.
+    const T: &[u8] = b"mid:1:ca";
+    const R: &[u8] = b"root:1:mid";
+    let scenario = |signature: &'static [u8]| Scenario {
+        signatures: vec![pkcs(signature)],
+        db_certs: vec![CertEntry {
+            owner: [1; 16],
+            der: R,
+        }],
+        dbt_certs: vec![CertEntry {
+            owner: [3; 16],
+            der: T,
+        }],
+        ..Scenario::default()
+    };
+    assert_eq!(scenario(LEAF).run().verdict, Verdict::NotFound);
+    // The control: with T embedded the path exists and db authorises it.
+    assert_eq!(
+        scenario(b"ca:1:leaf\nmid:1:ca").run().verdict,
+        Verdict::Allowed
+    );
+}

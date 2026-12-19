@@ -309,13 +309,8 @@ fn one_signature(
         return;
     }
     let trust: Vec<&[u8]> = input.db.certificates.iter().map(|c| c.der).collect();
-    let candidates: Vec<&[u8]> = input
-        .dbx
-        .certificates
-        .iter()
-        .chain(input.dbt.certificates)
-        .map(|c| c.der)
-        .collect();
+    let candidates: Vec<&[u8]> = input.dbx.certificates.iter().map(|c| c.der).collect();
+    let timestamp_trust: Vec<&[u8]> = input.dbt.certificates.iter().map(|c| c.der).collect();
     let mut outcome = Outcome::NeedsVerifier;
     let mut used_alg: Option<HashAlg> = None;
     for d in input.image.digests {
@@ -327,6 +322,7 @@ fn one_signature(
                 alg: d.alg,
                 trust: &trust,
                 candidates: &candidates,
+                timestamp_trust: &timestamp_trust,
             },
         );
         used_alg = Some(d.alg);

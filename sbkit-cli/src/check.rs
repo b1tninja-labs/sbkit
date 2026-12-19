@@ -195,9 +195,14 @@ fn counts(name: &str, db: &Db<'_>) -> String {
 
 /// Whether `dbx` holds entries this tool did not check that could forbid the image: entries of another or wrong-sized
 /// kind, or certificate entries unless the image is known to carry no signature (a bare digest says nothing about that).
-fn unchecked_dbx(dbx: Option<&Db<'_>>, image: Option<&Image<'_>>) -> bool {
+fn unchecked_dbx(dbx: Option<&Db<'_>>, image: Option<&Image<'_>>, alg: HashAlg) -> bool {
     let unsigned = image.is_some_and(|i| i.certificates().is_none());
-    dbx.is_some_and(|d| d.other + d.bad_size > 0 || (d.x509 + d.x509_sha > 0 && !unsigned))
+    // Only one digest was looked up, so a hash entry of another algorithm was not asked about.
+    dbx.is_some_and(|d| {
+        d.other + d.bad_size > 0
+            || d.hashes.iter().any(|e| e.alg() != alg)
+            || (d.x509 + d.x509_sha > 0 && !unsigned)
+    })
 }
 
 /// Every entry equal to `digest` of `alg`: the first `LIST_CAP` described, the rest counted.
@@ -454,13 +459,17 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
                 "the digest is in db and in dbx; dbx wins".into(),
             );
         }
-    } else if allowed && unchecked_dbx(dbx.as_ref(), image.as_ref()) {
+    } else if allowed && unchecked_dbx(dbx.as_ref(), image.as_ref(), alg) {
         r.caveats.push(
             "the digest is in db, but dbx holds entries that were not checked and could forbid the image, so it is not reported allowed"
                 .into(),
         );
     } else if allowed {
         r.decision = "allowed-by-db-hash";
+        if dbx.is_none() {
+            r.caveats
+                .push("no dbx was given, so no revocation was checked".into());
+        }
         if image.as_ref().is_some_and(|i| i.certificates().is_some()) {
             r.caveats.push(
                 "allowed by hash only; any signature revoked by certificate in dbx was not checked"
