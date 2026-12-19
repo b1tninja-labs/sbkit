@@ -2,6 +2,10 @@
 
 ## Unreleased (on main, not published)
 
+- `verdict`: every `FirmwareDefined` step now carries a `Reason`: `LeftToFirmware(Gap)` where UEFI does not decide (a
+  failing signature among several), or `CouldNotAsk(Shortfall)` where sbkit could not put the question (no digest,
+  unhandled `dbx` entries, caps, verifier unsupported or failed, unknown certificate type, inconsistent modes). `Step`
+  gains a `reason` field. The answer is still never `Allowed`.
 - **Fix, affects 0.1.0:** the SBAT parser stopped at the first NUL, but shim reads past a NUL that follows a blank
   line or a CRLF. A crafted `.sbat` or level could therefore pass in 0.1.0 while shim refuses it.
 - Modes (`mode`): the four states of UEFI 2.11 Figure 32.4, exactly its eight transitions, and an enforcement answer.

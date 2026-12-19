@@ -22,7 +22,7 @@ use crate::seam::{
     CertificateReader, Failure, Hasher, Outcome, Pkcs7Verifier, SignerResult, TimestampEvidence,
     VerifyRequest, verify_with,
 };
-use crate::verdict::{Rule, Step, Trace, Verdict};
+use crate::verdict::{Gap, Reason, Rule, Shortfall, Step, Trace, Verdict};
 
 /// The most certificate-table entries evaluated; an image with more is never answered `Allowed`.
 pub const MAX_SIGNATURES: usize = 32;
@@ -140,6 +140,13 @@ impl State {
         self.trace.push(Step::new(rule, result));
     }
 
+    fn could_not_ask(&mut self, rule: Rule, signature: Option<usize>, why: Shortfall) {
+        self.trace.push(Step {
+            signature,
+            ..Step::firmware(rule, Reason::CouldNotAsk(why))
+        });
+    }
+
     fn matched(
         &mut self,
         rule: Rule,
@@ -178,7 +185,7 @@ pub fn evaluate(input: &Input<'_>, seam: &Seam<'_>) -> Report {
             };
         }
         Enforcement::Inconsistent(_) => {
-            s.step(Rule::Mode, Verdict::FirmwareDefined);
+            s.could_not_ask(Rule::Mode, None, Shortfall::InconsistentModes);
             return Report {
                 verdict: Verdict::FirmwareDefined,
                 uefi: Verdict::FirmwareDefined,
@@ -192,7 +199,7 @@ pub fn evaluate(input: &Input<'_>, seam: &Seam<'_>) -> Report {
     image_hashes(input, &mut s);
     if input.image.signatures.len() > MAX_SIGNATURES {
         s.blocked = true;
-        s.step(Rule::Signature, Verdict::FirmwareDefined);
+        s.could_not_ask(Rule::Signature, None, Shortfall::TooManySignatures);
     }
     for (index, signature) in input
         .image
@@ -248,7 +255,7 @@ fn image_hashes(input: &Input<'_>, s: &mut State) {
     if digests.is_empty() {
         // Nothing can be compared with a hash entry, so no `dbx` question was answered.
         s.blocked = true;
-        s.step(Rule::DbxHash, Verdict::FirmwareDefined);
+        s.could_not_ask(Rule::DbxHash, None, Shortfall::NoDigest);
         return;
     }
     let scan = image_hash_hits(input.dbx.hashes, digests, HashPolicy::default());
@@ -263,9 +270,13 @@ fn image_hashes(input: &Input<'_>, s: &mut State) {
             None,
         );
     }
-    if !scan.problems.is_empty() || input.dbx.unhandled > 0 {
+    if !scan.problems.is_empty() {
         s.blocked = true;
-        s.step(Rule::DbxHash, Verdict::FirmwareDefined);
+        s.could_not_ask(Rule::DbxHash, None, Shortfall::DbxHashUnanswerable);
+    }
+    if input.dbx.unhandled > 0 {
+        s.blocked = true;
+        s.could_not_ask(Rule::DbxHash, None, Shortfall::UnhandledDatabaseEntries);
     }
     for digest in digests {
         if let Some(hit) = find(input.db.hashes, digest.alg, digest.digest) {
@@ -304,7 +315,11 @@ fn one_signature(
         Selection::Supported(_)
     ) {
         // Unknown or legacy form: its revocation cannot be checked.
-        note(s, Rule::CertificateType, Verdict::FirmwareDefined);
+        s.could_not_ask(
+            Rule::CertificateType,
+            Some(index),
+            Shortfall::UnknownCertificateType,
+        );
         s.blocked |= dbx_has_certificates;
         return;
     }
@@ -339,19 +354,38 @@ fn one_signature(
             s.needs_verifier |= dbx_has_certificates || !s.authorised;
             return;
         }
-        Outcome::Unsupported(_) | Outcome::Failed(_) => {
-            note(s, Rule::Signature, Verdict::FirmwareDefined);
+        Outcome::Unsupported(_) => {
+            s.could_not_ask(Rule::Signature, Some(index), Shortfall::VerifierUnsupported);
+            s.blocked |= dbx_has_certificates || !s.authorised;
+            return;
+        }
+        Outcome::Failed(_) => {
+            // With one signature the failure is the verifier's answer; with several, UEFI does not say whether a bad
+            // signature blocks the others (docs/sources.md).
+            let reason = if input.image.signatures.len() > 1 {
+                Reason::LeftToFirmware(Gap::FailingSignatureAmongSeveral)
+            } else {
+                Reason::CouldNotAsk(Shortfall::VerificationFailed)
+            };
+            s.trace.push(Step {
+                signature: Some(index),
+                ..Step::firmware(Rule::Signature, reason)
+            });
             s.blocked |= dbx_has_certificates || !s.authorised;
             return;
         }
     };
     if signer.signed_alg.is_some_and(|a| Some(a) != used_alg) {
-        note(s, Rule::Signature, Verdict::FirmwareDefined);
+        s.could_not_ask(
+            Rule::Signature,
+            Some(index),
+            Shortfall::DigestAlgorithmMismatch,
+        );
         s.blocked = true;
         return;
     }
     if signer.chain.len() > MAX_CHAIN {
-        note(s, Rule::Signature, Verdict::FirmwareDefined);
+        s.could_not_ask(Rule::Signature, Some(index), Shortfall::ChainTooLong);
         s.blocked = true;
         return;
     }
@@ -425,10 +459,11 @@ fn revoked(input: &Input<'_>, seam: &Seam<'_>, index: usize, signer: &SignerResu
     }
     if !tbs.problems.is_empty() || !certs.problems.is_empty() {
         s.blocked = true;
-        s.trace.push(Step {
-            signature: Some(index),
-            ..Step::new(Rule::DbxTbsHash, Verdict::FirmwareDefined)
-        });
+        s.could_not_ask(
+            Rule::DbxTbsHash,
+            Some(index),
+            Shortfall::DbxCertificateUnanswerable,
+        );
     }
 }
 
