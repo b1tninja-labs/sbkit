@@ -2,6 +2,8 @@
 
 ## Unreleased (on main, not published)
 
+## 0.2.0 - 2026-12-21
+
 - `verdict`: every `FirmwareDefined` step now carries a `Reason`: `LeftToFirmware(Gap)` where UEFI does not decide (a
   failing signature among several), or `CouldNotAsk(Shortfall)` where sbkit could not put the question (no digest,
   unhandled `dbx` entries, caps, verifier unsupported or failed, unknown certificate type, inconsistent modes). `Step`
