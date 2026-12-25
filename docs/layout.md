@@ -1,6 +1,6 @@
 # Crate layout
 
-A single crate: `Cargo.toml`, `src/lib.rs`, `tests/`.
+The library: `Cargo.toml`, `src/lib.rs`, `tests/`. `sbkit-cli/` is a second crate with its own lock file.
 
 - Library code lives under `src/`; keep `lib.rs` to module declarations and re-exports.
 - Integration tests live in `tests/` and use only the public API. Unit tests sit beside the code in

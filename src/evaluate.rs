@@ -1,8 +1,8 @@
 //! The evaluation: the rules of the other modules combined into one [`Report`] (rows `sb.sig.multi`,
 //! `sb.verdict.shape`, `sb.sbat.in-verdict`).
 //!
-//! Order (UEFI 2.11 32.5.3.3): the mode decides whether policy applies; `dbx` is asked about the image hash and about
-//! every present signature before any `db` match can count; `db` is asked for the image hash and for each verified
+//! Order: the mode (UEFI 2.11 3.3, 32.3) decides whether policy applies; `dbx` is asked about the image hash and about
+//! every present signature before any `db` match can count (32.5.3.3); `db` is asked for the image hash and for each verified
 //! signer chain; shim's SBAT comparison is a separate stage afterwards. A question that could not be asked never turns
 //! into `Allowed`.
 
@@ -133,6 +133,8 @@ struct State {
     authorised: bool,
     needs_verifier: bool,
     blocked: bool,
+    /// The first signature whose own data failed verification.
+    bad_signature: Option<usize>,
 }
 
 impl State {
@@ -209,6 +211,20 @@ pub fn evaluate(input: &Input<'_>, seam: &Seam<'_>) -> Report {
         .enumerate()
     {
         one_signature(input, seam, index, signature, &mut s);
+    }
+
+    // Only when something else authorises does UEFI's silence about a bad signature among several matter.
+    if let Some(index) = s.bad_signature
+        && input.image.signatures.len() > 1
+        && s.authorised
+    {
+        s.trace.push(Step {
+            signature: Some(index),
+            ..Step::firmware(
+                Rule::Signature,
+                Reason::LeftToFirmware(Gap::FailingSignatureAmongSeveral),
+            )
+        });
     }
 
     let uefi = if s.forbidden {
@@ -359,18 +375,11 @@ fn one_signature(
             s.blocked |= dbx_has_certificates || !s.authorised;
             return;
         }
-        Outcome::Failed(_) => {
-            // With one signature the failure is the verifier's answer; with several, UEFI does not say whether a bad
-            // signature blocks the others (docs/sources.md).
-            let reason = if input.image.signatures.len() > 1 {
-                Reason::LeftToFirmware(Gap::FailingSignatureAmongSeveral)
-            } else {
-                Reason::CouldNotAsk(Shortfall::VerificationFailed)
-            };
-            s.trace.push(Step {
-                signature: Some(index),
-                ..Step::firmware(Rule::Signature, reason)
-            });
+        Outcome::Failed(failure) => {
+            s.could_not_ask(Rule::Signature, Some(index), Shortfall::VerificationFailed);
+            if matches!(failure, Failure::BadSignature | Failure::Malformed) {
+                s.bad_signature.get_or_insert(index);
+            }
             s.blocked |= dbx_has_certificates || !s.authorised;
             return;
         }

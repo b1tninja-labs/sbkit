@@ -4,7 +4,8 @@
 
 use crate::hash::{HashAlg, HashEntry};
 
-/// A point in time as calendar fields, the shape of `EFI_TIME` without its time zone (UEFI 2.11 8.3.1). Comparison is
+/// A point in time as calendar fields, the calendar and clock fields of `EFI_TIME` (no nanosecond, time zone
+/// or daylight field; UEFI 2.11 8.3.1). Comparison is
 /// field by field, so the caller must give both sides in the same zone (UTC is what a timestamp carries).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Time {

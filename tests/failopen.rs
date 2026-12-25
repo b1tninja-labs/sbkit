@@ -221,3 +221,15 @@ fn a_dbt_certificate_never_builds_the_signers_chain_to_db() {
         Verdict::Allowed
     );
 }
+
+#[test]
+fn dbt_reaches_the_verifier_as_the_timestamp_anchors() {
+    // The authority's issuer is in dbt and not in the token: the rescue works only if the verifier is given dbt.
+    let tbs = fake_hash(HashAlg::Sha256, b"leaf");
+    let mut scenario = rescued_scenario(&tbs, stamp(&[TSA]));
+    scenario.dbt_certs = vec![CertEntry {
+        owner: [3; 16],
+        der: TSA_CA,
+    }];
+    assert_eq!(scenario.run().verdict, Verdict::Allowed);
+}

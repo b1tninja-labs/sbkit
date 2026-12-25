@@ -48,22 +48,33 @@ pub enum Expiry {
         /// The `notAfter` that was read.
         not_after: Time,
     },
-    /// The reader gave no `notAfter`, or gave fields that are not a calendar time (all zero, month 0 or above 12, day 0
-    /// or above 31, hour above 23, minute above 59, second above 60): no answer, and never "not expired".
+    /// The reader gave no `notAfter`, or it or `now` is not a calendar time (year 0, month 0 or above 12, a day the month
+    /// does not have, hour above 23, minute above 59, second above 60): no answer, and never "not expired".
     Unknown,
+}
+
+const fn days_in(year: u16, month: u8) -> u8 {
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    match month {
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 31,
+    }
 }
 
 fn is_calendar(t: Time) -> bool {
     t.year != 0
         && (1..=12).contains(&t.month)
-        && (1..=31).contains(&t.day)
+        && (1..=days_in(t.year, t.month)).contains(&t.day)
         && t.hour <= 23
         && t.minute <= 59
         && t.second <= 60
 }
 
 /// Compare a caller-supplied `not_after` with a caller-supplied `now`, both UTC. The certificate is expired only when
-/// `now` is strictly after `not_after`; this boundary is sbkit's reading and is not yet tied to a cited section.
+/// `now` is strictly after `not_after`; this boundary is sbkit's reading: UEFI 2.11 states no expiry rule for
+/// certificates.
 #[must_use]
 pub fn expiry(not_after: Option<Time>, now: Time) -> Expiry {
     match not_after {

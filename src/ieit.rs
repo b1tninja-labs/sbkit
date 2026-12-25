@@ -102,8 +102,8 @@ pub struct Evidence {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gap {
     /// The image has no certificates but something else was established about it (a digest in `db` or `dbx`, a
-    /// certificate match, or a failed signature check). Every row of the table except `AUTH_UNTESTED` requires at least
-    /// one certificate, so none of them says what to record about a digest of an unsigned image. `AUTH_UNTESTED` itself
+    /// certificate match, or a failed signature check). The `SIG_*` rows of the table require at least one certificate, and
+    /// `POLICY_FAILED` is about unspecified firmware policy, so none of them says what to record about a digest of an unsigned image. `AUTH_UNTESTED` itself
     /// only requires "no certificates"; returning this gap instead is this project's choice, so the digest evidence is
     /// not dropped. In Audit Mode 32.4.2 also logs one element per digest, compared with the databases on its own; those
     /// elements are not modelled here.

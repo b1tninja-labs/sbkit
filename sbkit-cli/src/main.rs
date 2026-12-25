@@ -1,6 +1,7 @@
-//! `sbkit-cli`: two read-only questions over files the caller supplies.
+//! `sbkit-cli`: read-only questions over files the caller supplies.
 //!
 //! ```text
+//! sbkit-cli check [options]                               the full report (see `README.md`)
 //! sbkit-cli dbx  <signature-database-file> <hex-digest>   is the digest in the dump?
 //! sbkit-cli sbat <sbat-section-file> <sbatlevel-file>     is the image revoked by the level?
 //! ```

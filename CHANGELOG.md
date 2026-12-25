@@ -2,25 +2,34 @@
 
 ## Unreleased (on main, not published)
 
+- **Fix, affects `sbkit-cli` 0.2.0 and earlier:** `check` treated an image whose certificate table is declared but
+  unreadable (past the end of the file, or over the headers or a section) as unsigned, and could report
+  `allowed-by-db-hash` with `dbx` certificate entries unchecked.
+- `FailingSignatureAmongSeveral` is recorded only where something else authorises the image; other failed signatures
+  say they could not be checked.
+- `ms::expiry` answers `Unknown` for a day the month does not have.
+- Corrected section citations.
+
 ## 0.2.0 - 2026-12-21
 
 - `verdict`: every `FirmwareDefined` step now carries a `Reason`: `LeftToFirmware(Gap)` where UEFI does not decide (a
   failing signature among several), or `CouldNotAsk(Shortfall)` where sbkit could not put the question (no digest,
   unhandled `dbx` entries, caps, verifier unsupported or failed, unknown certificate type, inconsistent modes). `Step`
-  gains a `reason` field. The answer is still never `Allowed`.
+  gains a `reason` field. An image may still be `Allowed` by a hash while such a step records a signature that could not
+  be checked and `dbx` could not revoke.
 - **Fix, affects 0.1.0:** the SBAT parser stopped at the first NUL, but shim reads past a NUL that follows a blank
   line or a CRLF. A crafted `.sbat` or level could therefore pass in 0.1.0 while shim refuses it.
 - Modes (`mode`): the four states of UEFI 2.11 Figure 32.4, exactly its eight transitions, and an enforcement answer.
 - IEIT mapping (`ieit`): evidence to the Image Execution Information action of Table 32.5, with its gap for unsigned images.
 - Seam (`seam`): the `Hasher` and `Pkcs7Verifier` traits the caller implements and the To-Be-Signed hash helper; with no
-  verifier nothing is ever "allowed".
+  verifier a signature is never a reason to allow.
 - Entry kinds (`types`): the fifteen signature types and their data sizes.
 - SBAT: the missing-section rule by loader kind, `SbatPolicy` values, level datestamp; a 4096-row cap in the parsers.
 - `evaluate`: one verdict and a trace from the image, `db`, `dbx`, `dbt`, the modes and SBAT, over traits the caller
   implements for PKCS #7, certificate fields and hashing. Includes the `dbx` certificate and timestamp rules.
 - The caller's verifier must report complete chains (see `seam`); sbkit cannot detect a certificate left out.
-- The verifier is also given the `dbx` and `dbt` certificates to complete chains with, so an issuer in `dbx` that the
-  signature does not embed is found. A `.sbat` section that does not parse can be passed as such and is refused.
+- The verifier is also given the `dbx` certificates to complete chains with, so an issuer in `dbx` that the signature
+  does not embed is found, and the `dbt` certificates as anchors for the timestamp authority only. A `.sbat` section that does not parse can be passed as such and is refused.
 - **Fix, affects 0.1.0:** `sbkit-cli check` could report `allowed-by-db-hash` for a signed image although a `dbx` dump
   it was given held certificate entries (or hash entries of another algorithm) it had not checked; with no `--dbx` it
   now says so.

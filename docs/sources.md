@@ -146,8 +146,9 @@ was read directly; msdocs likewise). Results that change or add to what the rows
   timestamp does not verify against `dbt` **and** `dbx`; revocation time <= timestamp time. Rescue needs a timestamp authorised
   by `dbt`, strictly before the revocation time, and no other dbx entry forbidding the image. "A signed, untimestamped image is
   forbidden" is a reading under the third condition, not explicit text.
-- **Table 32.5 gap:** every action except `AUTH_UNTESTED` (0, "no certificates") requires at least one certificate, so an
-  unsigned image matched by a db hash has **no stated action**; with `AuditMode` 0 an image not in db is not started (32.4.2).
+- **Table 32.5 gap:** the `SIG_*` actions require at least one certificate, `AUTH_UNTESTED` (0) says only "no
+  certificates" and `POLICY_FAILED` is for unspecified firmware policy, so no action records the db match of an unsigned
+  image; with `AuditMode` 0 an image not in db is not started (32.4.2).
 - **Modes (32.3, 3.3):** "Setup Mode" is `SetupMode` 1 and `AuditMode` 0 and `DeployedMode` 0; Audit Mode has `SetupMode` 1 but is
   not "Setup Mode". Deployed Mode is left by a platform method **or by deleting the PK**. `SecureBoot` must be 0 at initialisation
   in Setup and Audit Mode; "Setup Mode never enforces" is this project's inference. `VendorKeys` is 0 if anyone but the vendor

@@ -2,23 +2,19 @@
 
 Secure Boot checks as pure computation: no firmware access, no file I/O, `no_std` with `alloc`, no dependencies, no `unsafe`.
 
-**Version 0.1.0 does exactly two things:**
+## What it does
 
-1. **Digest lookup.** Given an image digest and the hash entries of `db` and `dbx` (UEFI 2.11 32.5.3.3), say whether `dbx`
-   holds it (forbidden, and `dbx` wins over `db`), `db` holds it, or neither, and which entry matched.
-2. **SBAT.** Parse an image's `.sbat` section and an `SbatLevel` payload and say whether any component's generation falls
-   below the level, as shim does (shim's rule, not UEFI's).
+- **Digest and certificate rules** (UEFI 2.11 32.5.3.3, 32.5.1): `dbx` wins over `db`; image hashes, `EFI_CERT_X509`
+  and `EFI_CERT_X509_SHA*` entries, and the timestamp rule against `dbt`.
+- **Modes and execution information:** whether policy applies, and the Table 32.5 action to record.
+- **SBAT:** an image's `.sbat` section against an `SbatLevel` payload, as shim does (shim's rule, not UEFI's).
+- **`evaluate`:** one verdict and a trace over all of the above.
 
-**It does not:** verify any signature (no PKCS #7, no Authenticode), build or check any certificate chain, match
-`EFI_CERT_X509` or `EFI_CERT_X509_SHA*` entries, read timestamps, or compute a digest. So it can never tell you that a
-signed image would be *allowed*; at most that its digest is in `db` and not in `dbx`. The caller parses the databases (for
-example with `efikit`) and computes the Authenticode digest (for example with `pekit`) and passes them in. Certificate,
-chain and verdict rows are planned and open in `ROADMAP.md` (see each row's status); `docs/sources.md` lists the sources.
-It models the UEFI policy and does not claim to reproduce any one firmware.
-
-On the `main` branch (not yet published) there is also `evaluate`, which combines the hash, certificate, mode and SBAT
-rules into one verdict with a trace, over PKCS #7, certificate and hash traits the caller implements. See
-`CHANGELOG.md`.
+**It does not** verify a signature, parse a certificate or compute a digest. You implement `Pkcs7Verifier`,
+`CertificateReader` and `Hasher` (module `seam`) and pass the parsed databases and image digests in; `efikit` and `pekit`
+are one way to get them. With no verifier a signature is never a reason to allow. Your verifier must report every
+certificate on every path: sbkit cannot detect one left out. It models the UEFI policy and does not claim to reproduce any
+one firmware. What is built and what is open is in `ROADMAP.md`; `docs/sources.md` lists the sources.
 
 ## Use
 
@@ -48,7 +44,7 @@ image or a digest, `db` and `dbx` dumps and an `SbatLevel` payload and prints ev
 signature and no chain:
 
 ```text
-sbkit-cli check [--image FILE | --digest HEX] [--db FILE] [--dbx FILE] [--sbat-level FILE] [--json]
+sbkit-cli check [--image FILE | --digest HEX] [--db FILE] [--dbx FILE] [--sbat-section FILE] [--sbat-level FILE] [--json]
 sbkit-cli dbx  <variable-data-file> <hex-digest>    exit 0 not in the dump, 3 in the dump, 2 error
 sbkit-cli sbat <sbat-section-file> <sbatlevel-file> exit 0 pass, 3 revoked, 2 error
 ```

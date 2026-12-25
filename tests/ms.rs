@@ -113,3 +113,25 @@ fn real_microsoft_authorities_are_named_from_the_der_files() {}
 #[test]
 #[ignore = "sb.ms.expiry: open; needs a real certificate and an x509kit-backed NotAfterReader (collections 2 and 5) to check real dates"]
 fn real_certificate_expiry_is_read_by_x509kit() {}
+
+#[test]
+fn a_day_the_month_does_not_have_is_unknown() {
+    let at = |year, month, day| Time {
+        year,
+        month,
+        day,
+        ..Time::default()
+    };
+    let now = at(2026, 1, 1);
+    assert_eq!(expiry(Some(at(2030, 2, 31)), now), Expiry::Unknown);
+    assert_eq!(expiry(Some(at(2030, 4, 31)), now), Expiry::Unknown);
+    assert_eq!(expiry(Some(at(2100, 2, 29)), now), Expiry::Unknown);
+    assert_eq!(
+        expiry(Some(at(2030, 1, 1)), at(2026, 2, 29)),
+        Expiry::Unknown
+    );
+    assert!(matches!(
+        expiry(Some(at(2028, 2, 29)), now),
+        Expiry::NotExpired { .. }
+    ));
+}

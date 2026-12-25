@@ -196,13 +196,22 @@ fn counts(name: &str, db: &Db<'_>) -> String {
 /// Whether `dbx` holds entries this tool did not check that could forbid the image: entries of another or wrong-sized
 /// kind, or certificate entries unless the image is known to carry no signature (a bare digest says nothing about that).
 fn unchecked_dbx(dbx: Option<&Db<'_>>, image: Option<&Image<'_>>, alg: HashAlg) -> bool {
-    let unsigned = image.is_some_and(|i| i.certificates().is_none());
+    let unsigned = image.is_some_and(|i| !declares_certificates(i));
     // Only one digest was looked up, so a hash entry of another algorithm was not asked about.
     dbx.is_some_and(|d| {
         d.other + d.bad_size > 0
             || d.hashes.iter().any(|e| e.alg() != alg)
             || (d.x509 + d.x509_sha > 0 && !unsigned)
     })
+}
+
+/// Whether the headers declare a certificate table at all. pekit reports no table for a declared one that runs past the
+/// end of the file or overlaps the headers or a section, and such an image is not known to be unsigned.
+fn declares_certificates(image: &Image<'_>) -> bool {
+    image
+        .headers()
+        .certificate_directory()
+        .is_some_and(|d| d.size != 0)
 }
 
 /// Every entry equal to `digest` of `alg`: the first `LIST_CAP` described, the rest counted.
@@ -317,6 +326,17 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
     // Step 2: the signature the image carries (never verified).
     if let Some(img) = &image {
         match img.certificates() {
+            None if declares_certificates(img) => {
+                r.step(
+                    "image.signatures",
+                    "UEFI 2.11 32.2.4.1 (certificate table, data directory entry 5)",
+                    "unreadable",
+                    "a certificate table is declared but lies outside the file or over the headers or a section".into(),
+                );
+                r.caveats.push(
+                    "the declared certificate table could not be read, so the image is not known to be unsigned".into(),
+                );
+            }
             None => r.step(
                 "image.signatures",
                 "UEFI 2.11 32.2.2, 32.2.4.1 (certificate table, data directory entry 5)",
@@ -470,7 +490,7 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
             r.caveats
                 .push("no dbx was given, so no revocation was checked".into());
         }
-        if image.as_ref().is_some_and(|i| i.certificates().is_some()) {
+        if image.as_ref().is_some_and(declares_certificates) {
             r.caveats.push(
                 "allowed by hash only; any signature revoked by certificate in dbx was not checked"
                     .into(),

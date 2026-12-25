@@ -1,6 +1,6 @@
 # sbkit plan
 
-Written 2026-12-04 at the owner's request. Nothing beyond the scaffold exists. The stack layout and layering rule are in
+Written 2026-12-04 at the owner's request, before anything was built; `ROADMAP.md` has the current state. The stack layout and layering rule are in
 `../diskkit/PLAN.md`.
 
 ## Scope
@@ -22,7 +22,7 @@ behaviour, and says where firmware differs when a source records it.
 ## Name (checked 2026-12-04)
 
 `sbkit` is free on crates.io, PyPI and npm and under the org and in `D:\code`. Trademarks not checked.
-`publish = false` stays.
+Published since (`docs/publishing.md`).
 
 ## Owner decisions
 

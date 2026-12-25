@@ -125,7 +125,7 @@ pub struct TimestampEvidence {
 pub struct SignerResult {
     /// The signer certificate, DER.
     pub signer_cert_der: Vec<u8>,
-    /// **Every** certificate on every path from the signer that can be built from the `SignedData`, the anchors and
+    /// **Every** certificate on every path from the signer that can be built from the `SignedData`, [`VerifyRequest::trust`] and
     /// [`VerifyRequest::candidates`], DER,
     /// the signer certificate first. It must not stop at a trust anchor, and a second (cross-signed) path belongs in it
     /// too: `dbx` forbids "any certificate in the signing chain" (32.5.3.3 B and C), and a certificate left out here is

@@ -349,3 +349,43 @@ fn another_algorithm_in_dbx_or_a_missing_dbx_is_said() {
         "{out}"
     );
 }
+
+#[test]
+fn an_unreadable_certificate_table_is_not_an_unsigned_image() {
+    let dbx = file(
+        "dbx6",
+        &list(
+            SignatureType::X509,
+            &[([1; 16], vec![0x30, 0x03, 0x02, 0x01, 0x00])],
+        ),
+    );
+    // The signed image with its directory size running past the end of the file, and with the directory pointing into
+    // the `.sbat` section.
+    let mut past_end = image(GRUB, true);
+    past_end[CERT_ENTRY + 4..CERT_ENTRY + 8].copy_from_slice(&24u32.to_le_bytes());
+    let mut inside = image(GRUB, false);
+    inside[CERT_ENTRY..CERT_ENTRY + 4].copy_from_slice(&0x300u32.to_le_bytes());
+    inside[CERT_ENTRY + 4..CERT_ENTRY + 8].copy_from_slice(&16u32.to_le_bytes());
+    inside[0x300..0x308].copy_from_slice(&[16, 0, 0, 0, 0, 2, 2, 0]);
+    for (name, bytes) in [("past-end.efi", past_end), ("inside.efi", inside)] {
+        let img = file(name, &bytes);
+        let (_, out, _) = run(&["--image", &img]);
+        let digest = out
+            .split("SHA-256 ")
+            .nth(1)
+            .and_then(|s| s.get(..64))
+            .unwrap_or_else(|| panic!("no digest in {out}"));
+        let d: Vec<u8> = (0..32)
+            .map(|i| u8::from_str_radix(&digest[2 * i..2 * i + 2], 16).unwrap())
+            .collect();
+        let db = file(
+            &format!("db-{name}"),
+            &list(SignatureType::Sha256, &sha256_entry(&d.try_into().unwrap())),
+        );
+        let (_, out, _) = run(&["--image", &img, "--db", &db, "--dbx", &dbx]);
+        assert!(
+            out.contains("hash decision: no-hash-decision") && out.contains("[unreadable]"),
+            "{name}: {out}"
+        );
+    }
+}

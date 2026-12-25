@@ -129,10 +129,16 @@ fn every_firmware_defined_reason_cites_a_section_or_a_source() {
         ..Scenario::default()
     }
     .run();
-    assert_eq!(
-        only_reason(&several),
-        Reason::LeftToFirmware(Gap::FailingSignatureAmongSeveral)
-    );
+    let gap = Some(Reason::LeftToFirmware(Gap::FailingSignatureAmongSeveral));
+    assert!(firmware_steps(&several).iter().any(|s| s.reason == gap));
+    // Two bad signatures and nothing else in `db`: UEFI is not silent, nothing authorises the image.
+    let both_bad = Scenario {
+        signatures: vec![pkcs(b"bad"), pkcs(b"bad")],
+        db_certs: db_leaf(),
+        ..Scenario::default()
+    }
+    .run();
+    assert!(firmware_steps(&both_bad).iter().all(|s| s.reason != gap));
 
     // A certificate-table entry of a form sbkit does not read.
     let legacy = Scenario {

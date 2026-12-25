@@ -36,7 +36,7 @@ reason is the row id. Fill a stub in, never delete it.
   from a research pass; re-read the section before building.
 - sbkit evaluates policy and decides nothing about trust it was not given. It implements no PKCS #7, no X.509 and no
   hash. Those arrive through traits the caller implements (D1). No Rust crate in the workspace verifies PKCS #7 or
-  Authenticode today, so tests use a fake verifier, and a run with no verifier never answers "allowed".
+  Authenticode today, so tests use a fake verifier, and with no verifier a signature is never a reason to answer "allowed".
 - Where UEFI leaves a point to the firmware, the answer is `FirmwareDefined` with the section, not a guess.
 - SBAT is shim's mechanism, not UEFI's. Its trace says so. Its only anchor today is web-read text (collection 1).
 - Real vectors (dbx, certificates, a signed shim) are not in the repository. Tests that need them are gated on
@@ -47,7 +47,8 @@ reason is the row id. Fill a stub in, never delete it.
 
 ## The first slice and the CLI
 
-`src/hash.rs` (digest lookups, dbx wins), `src/sbat.rs` (SBAT), `src/mode.rs`, `src/ieit.rs`, `src/seam.rs` (traits the caller implements), and `src/types.rs` are built; published 0.1.0 holds only `hash` and `sbat`. `sbkit-cli/` is a separate
+`src/hash.rs` (digest lookups, dbx wins), `src/sbat.rs` (SBAT), `src/mode.rs`, `src/ieit.rs`, `src/seam.rs` (traits the caller implements), `src/types.rs`, `src/model.rs`, `src/authorize.rs`, `src/revocation.rs`,
+`src/verdict.rs`, `src/evaluate.rs` and `src/ms.rs` are built. Published: 0.1.0 (`hash` and `sbat` only) and 0.2.0. `sbkit-cli/` is a separate
 crate with its own `Cargo.lock`; it depends on `efikit` and `pekit` by path, which the library does not, and has no
 third-party dependency (hand-rolled arguments and SHA-256). `ROADMAP.md` "Command line" says what it does, does not do
 and what is left. Publishing follows `docs/publishing.md` and is done only on the owner's word; never push a `v*` tag.

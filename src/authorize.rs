@@ -49,7 +49,8 @@ impl CertificateForm {
     /// The database types Table 32.4 (UEFI 2.11 32.2.4.1) lists for this form, besides [`IMAGE_HASH_KINDS`].
     ///
     /// This is every type the form is *checked against*, not every type that can authorise it: the `X509Sha*` and
-    /// `X509Sm3` entries name revoked certificates (32.5.1), and [`cert_match`] reads `X509` entries only.
+    /// `X509Sm3` entries name revoked certificates (32.4.1.1; 32.5.1 and 32.5.3.3 B name only the SHA ones), and
+    /// [`cert_match`] reads `X509` entries only.
     #[must_use]
     pub const fn database_kinds(self) -> &'static [EntryKind] {
         match self {
@@ -117,8 +118,9 @@ pub const fn select(certificate_type: u16, cert_type: Option<CertType>) -> Selec
 pub enum UnsignedGap {
     /// No rule is stated for unsigned images as such: one that `db` does not list is simply not found there.
     NoRule,
-    /// Table 32.5 has no status for an unsigned image that `db` authorises by hash: every status except
-    /// `EFI_IMAGE_EXECUTION_AUTH_UNTESTED` ("no certificates") requires at least one certificate.
+    /// Table 32.5 has no status that records a `db` match of an unsigned image: the `SIG_*` statuses require at least one
+    /// certificate, `EFI_IMAGE_EXECUTION_AUTH_UNTESTED` says only "no certificates", and
+    /// `EFI_IMAGE_EXECUTION_POLICY_FAILED` is for unspecified firmware policy.
     NoExecutionStatus,
 }
 

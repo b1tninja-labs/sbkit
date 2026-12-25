@@ -61,9 +61,8 @@ impl Rule {
             Self::DbxTbsHash => "UEFI 2.11 32.5.3.3 B",
             Self::DbxCertificate => "UEFI 2.11 32.5.3.3 C",
             Self::DbHash => "UEFI 2.11 32.5.3.3 step 3",
-            Self::DbCertificate => "UEFI 2.11 32.5.3.3 step 3, 32.2.4.1",
+            Self::DbCertificate | Self::Signature => "UEFI 2.11 32.5.3.3 step 3, 32.2.4.1",
             Self::Timestamp => "UEFI 2.11 32.5.1",
-            Self::Signature => "UEFI 2.11 32.2.4",
             Self::CertificateType => "UEFI 2.11 32.2.4.1 Table 32.4",
             Self::NoMatch => "UEFI 2.11 32.5.3.3",
             Self::Sbat => "shim sbat.c (not UEFI policy)",
@@ -109,7 +108,7 @@ impl Gap {
     pub const fn cite(self) -> &'static str {
         match self {
             Self::FailingSignatureAmongSeveral => {
-                "UEFI 2.11 32.2.4 (silent on a failing signature among several; docs/sources.md)"
+                "UEFI 2.11 32.5.3.3 (does not say what a failing signature among several does; docs/sources.md)"
             }
         }
     }

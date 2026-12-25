@@ -8,8 +8,8 @@
 //!   and the arrows between them).
 //! * **Inference**: this project's reading, labelled "inference". In particular "`SetupMode` = 1 never enforces" is an
 //!   inference: the text only fixes `SecureBoot` to 0 at initialisation in Setup Mode and Audit Mode.
-//! * **Left open**: not decided here. Whether a transition takes effect immediately or only after a reset is not
-//!   modelled; the caller learns the resulting state and decides when it applies.
+//! * **Not modelled**: 32.3 makes transitions to User and Deployed Mode take effect at once and lets those to Setup and
+//!   Audit Mode wait for a reset; the caller learns the resulting state and decides when it applies.
 
 /// The RW and RO markings of Figure 32.4. "RW" means writable **before `ExitBootServices()`**: UEFI 2.11 3.3 makes
 /// `AuditMode` and `DeployedMode` read-only after it, so an operating system cannot write them in any mode.
@@ -146,7 +146,7 @@ pub struct NoSuchTransition {
 /// The Deployed to Setup arrow runs round the edge of the picture into the User one; that it applies from Deployed Mode
 /// is the reading of the picture, consistent with the text that deleting the PK leaves Deployed Mode.
 ///
-/// Whether a transition takes effect immediately or after a reset is not modelled (left open).
+/// When a transition takes effect (32.3) is not modelled.
 ///
 /// # Errors
 /// [`NoSuchTransition`] for every pair not listed above.
@@ -213,7 +213,7 @@ pub enum Enforcement {
     Enforced,
     /// Policy does not apply, for the stated reason.
     NotEnforced(NotEnforcedReason),
-    /// Audit Mode: nothing is enforced (32.3.3); the caller should evaluate policy and report what it would have said.
+    /// Audit Mode: nothing is enforced (32.3, 32.4.2); the caller should evaluate policy and report what it would have said.
     AuditReport,
     /// The values fit no state of Figure 32.4. Reported, never repaired.
     Inconsistent(Inconsistency),
