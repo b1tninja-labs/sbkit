@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (on main, not published)
+## 0.2.1 - 2026-12-25
 
 - **Fix, affects `sbkit-cli` 0.2.0 and earlier:** `check` treated an image whose certificate table is declared but
   unreadable (past the end of the file, or over the headers or a section) as unsigned, and could report

@@ -19,7 +19,7 @@ image or workflow may ship, and a test that needs a real dump reads it from `SBK
 
 ## Published so far
 
-0.1.0 on 2026-12-05 and 0.2.0 on 2026-12-21, both crates. Neither was released by a `v*` tag.
+0.1.0 on 2026-12-05, 0.2.0 on 2026-12-21 and 0.2.1 on 2026-12-25, both crates. None was released by a `v*` tag.
 
 ## Dependencies and the order
 
