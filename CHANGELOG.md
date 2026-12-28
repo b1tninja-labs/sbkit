@@ -3,6 +3,10 @@
 ## Unreleased (not published)
 
 - **Fix:** `evaluate` stopped at a verifier that lacks one image digest algorithm. It now tries the remaining digests, so a `dbx` certificate revocation or a `db` match on a signature over a later digest is no longer missed; the trace records the gap.
+- **Fix, `sbkit-cli` 0.2.1 and earlier:** `check` reads `.sbat` as shim does (exact 8-byte name, `SizeOfRawData` and `VirtualSize` rule, no relocations) and refuses a second `.sbat` section.
+- **Fix, `sbkit-cli`:** with `--dbx`, an image whose declared certificate table cannot be read is no longer reported as not matching `dbx`.
+- **Fix, `sbkit-cli`:** a missing or empty `.sbat`, an empty `SbatLevel` file and an empty `dbx` no longer give a pass or exit 0; digests with `+` signs are rejected; no panic on a zero-size `.sbat` section.
+- **Breaking, `sbkit-cli`:** exit 2 now also means "could not check" (the `dbx` command returns it when entries could not be compared, and `check` JSON gains `incomplete`); `--sbat-section` can no longer be combined with `--image`.
 - CI covers `sbkit-cli`; actions are pinned; the release workflow also tests on the minimum Rust version.
 
 ## 0.2.1 - 2026-12-25

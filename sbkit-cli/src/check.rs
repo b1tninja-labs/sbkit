@@ -4,6 +4,9 @@
 //! What it models: the hash rules of UEFI 2.11 32.5.3.3 (dbx wins) and shim's SBAT comparison. What it does not do:
 //! verify any PKCS #7 signature or X.509 chain, so no certificate entry is ever evaluated. An image is not reported "allowed"
 //! while `dbx` holds entries that could forbid it and were not checked. It reads files only, never writes, and caps every input and every list it prints.
+//!
+//! Exit status: 3 when a step revoked; otherwise 2 when a question that was asked could not be answered (listed under
+//! `incomplete`), or for a usage or input error; otherwise 0.
 #![allow(clippy::too_many_lines, clippy::similar_names)] // one straight-line report; `db` and `dbx` are UEFI's names
 
 use std::fmt::Write as _;
@@ -27,6 +30,7 @@ const LIST_CAP: usize = 16;
 const STR_CAP: usize = 96;
 
 pub const EXIT_CLEAN: u8 = 0;
+pub const EXIT_UNCHECKED: u8 = 2;
 pub const EXIT_REVOKED: u8 = 3;
 
 /// The inputs, parsed from the command line.
@@ -55,6 +59,8 @@ struct Report {
     decision: &'static str,
     sbat: &'static str,
     caveats: Vec<String>,
+    /// Questions asked that got no answer; any one of them keeps the exit status from being 0.
+    incomplete: Vec<String>,
     revoked: bool,
 }
 
@@ -79,7 +85,7 @@ const NOT_EVALUATED: [&str; 4] = [
 const MODEL: &str = "Models the policy UEFI 2.11 describes (32.5.3.3, dbx wins) and shim's SBAT comparison. \
 It does not reproduce any one firmware: where UEFI leaves a point to the firmware, firmware may differ.";
 
-fn read_capped(path: &str, cap: u64) -> Result<Vec<u8>, String> {
+pub fn read_capped(path: &str, cap: u64) -> Result<Vec<u8>, String> {
     let f = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
     let mut buf = Vec::new();
     f.take(cap + 1)
@@ -98,8 +104,9 @@ fn hex(b: &[u8]) -> String {
     })
 }
 
-fn parse_hex(s: &str) -> Option<Vec<u8>> {
-    if s.len() % 2 != 0 || s.is_empty() || !s.is_ascii() {
+/// Hexadecimal digits only: `from_str_radix` alone would accept a `+` sign.
+pub fn parse_hex(s: &str) -> Option<Vec<u8>> {
+    if s.len() % 2 != 0 || s.is_empty() || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     (0..s.len())
@@ -244,25 +251,163 @@ fn sha256_of_image(image: &Image<'_>) -> Result<[u8; 32], String> {
     Ok(h.finalize())
 }
 
-fn sbat_section<'a>(image: &Image<'a>) -> Result<Option<&'a [u8]>, String> {
-    for s in image.sections().sections() {
-        let name = s.name_bytes();
-        let end = name.iter().position(|&b| b == 0).unwrap_or(name.len());
-        if &name[..end] == b".sbat" {
-            let r = s
-                .checked_raw_range(image.bytes().len())
-                .map_err(|e| format!(".sbat section: {e}"))?;
-            if r.end - r.start > MAX_TEXT {
-                return Err(".sbat section larger than the 1 MiB cap".into());
-            }
-            let (a, b) = (usize::try_from(r.start), usize::try_from(r.end));
-            return match (a, b) {
-                (Ok(a), Ok(b)) => Ok(Some(&image.bytes()[a..b])),
-                _ => Err(".sbat section range does not fit".into()),
-            };
-        }
+/// The `.sbat` input, with the meanings of `sbkit`'s `SbatSection`.
+#[derive(Debug)]
+enum Section<'a> {
+    /// No usable section: shim's `SBATBase == NULL || SBATSize == 0`.
+    Missing(&'static str),
+    /// Present but not safely readable as one section; why.
+    Unreadable(String),
+    Bytes(&'a [u8]),
+}
+
+/// The section choice of shim's `verify_buffer_sbat` (`verify.c`, 70f6c63f): the name matches all 8 bytes, a section
+/// with relocations is refused, and a section is used only when `SizeOfRawData` is non-zero and at least `VirtualSize`.
+/// Stricter than shim in one point: any second `.sbat` header is refused, also when shim would have ignored the first.
+fn sbat_section<'a>(image: &Image<'a>) -> Section<'a> {
+    let mut named = image
+        .sections()
+        .sections()
+        .iter()
+        .filter(|s| s.name == *b".sbat\0\0\0");
+    let Some(s) = named.next() else {
+        return Section::Missing("the image has no .sbat section");
+    };
+    if named.next().is_some() {
+        return Section::Unreadable("the image has more than one .sbat section".into());
     }
-    Ok(None)
+    if s.number_of_relocations != 0 || s.pointer_to_relocations != 0 {
+        return Section::Unreadable("the .sbat section has relocations, which shim refuses".into());
+    }
+    if s.size_of_raw_data == 0 || s.size_of_raw_data < s.virtual_size {
+        return Section::Missing(
+            "the .sbat section is ignored: SizeOfRawData is zero or below VirtualSize",
+        );
+    }
+    if u64::from(s.size_of_raw_data) > MAX_TEXT {
+        return Section::Unreadable(".sbat section larger than the 1 MiB cap".into());
+    }
+    let start = usize::try_from(s.pointer_to_raw_data).ok();
+    let end = start.and_then(|a| a.checked_add(usize::try_from(s.size_of_raw_data).ok()?));
+    match start.zip(end).and_then(|(a, b)| image.bytes().get(a..b)) {
+        Some(bytes) => Section::Bytes(bytes),
+        None => Section::Unreadable("the .sbat section leaves the file".into()),
+    }
+}
+
+/// Read the rows of `section` and compare them with `level`, recording the steps. `source` says where the rows are from.
+fn sbat_steps(
+    r: &mut Report,
+    source: &str,
+    section: Section<'_>,
+    level: Option<&[u8]>,
+) -> Result<(), String> {
+    const READ_RULE: &str = "shim verify.c verify_buffer_sbat, sbat.c (not UEFI policy)";
+    let unreadable = |r: &mut Report, why: String| {
+        r.sbat = "unreadable";
+        r.incomplete.push(format!("sbat: {why}"));
+        r.step("sbat.section", READ_RULE, "unreadable", why);
+    };
+    let rows = match section {
+        Section::Missing(why) => {
+            if level.is_some() || source == "--sbat-section file" {
+                r.sbat = "no-section";
+                r.step("sbat.section", READ_RULE, "no-section", why.into());
+            }
+            if let Some(lb) = level {
+                if level_rows(lb)?.is_empty() {
+                    r.incomplete
+                        .push("sbat: the SbatLevel file holds no rows".into());
+                } else {
+                    r.incomplete.push(format!(
+                        "sbat: {why}; shim refuses such an image when it loads it itself and accepts it through the \
+                         shim-lock protocol (pe.c verify_sbat_section), and this tool is not told which loader applies"
+                    ));
+                }
+            }
+            return Ok(());
+        }
+        Section::Unreadable(why) => {
+            unreadable(r, why);
+            return Ok(());
+        }
+        Section::Bytes(b) => match sbat::parse_image(b) {
+            Ok(rows) => rows,
+            Err(e) => {
+                unreadable(r, format!("the {source} does not parse: {e:?}"));
+                return Ok(());
+            }
+        },
+    };
+    let mut d = format!("{} rows from the {source}: ", rows.len());
+    for row in rows.iter().take(LIST_CAP) {
+        let _ = write!(d, "{} gen {}; ", clip(row.component), clip(row.generation));
+    }
+    if rows.len() > LIST_CAP {
+        let _ = write!(d, "and {} more", rows.len() - LIST_CAP);
+    }
+    r.step("sbat.section", READ_RULE, "read", d);
+    let Some(lb) = level else {
+        r.step(
+            "sbat.compare",
+            "shim sbat.c",
+            "not-compared",
+            "no --sbat-level given".into(),
+        );
+        return Ok(());
+    };
+    let level = level_rows(lb)?;
+    let no_answer = if level.is_empty() {
+        Some("the SbatLevel file holds no rows, which is not taken as a level that revokes nothing")
+    } else if rows.is_empty() {
+        Some("there are no .sbat rows to compare with the level")
+    } else {
+        None
+    };
+    if let Some(why) = no_answer {
+        r.incomplete.push(format!("sbat: {why}"));
+        r.step("sbat.compare", "shim sbat.c", "not-compared", why.into());
+        return Ok(());
+    }
+    let (code, detail) = match sbat::evaluate(&rows, &level) {
+        Verdict::Pass => ("pass", "no component falls below the level".to_string()),
+        Verdict::Revoked {
+            component,
+            image,
+            level,
+        } => {
+            r.revoked = true;
+            (
+                "revoked",
+                format!(
+                    "{} generation {image} is below the level's {level}",
+                    clip(component)
+                ),
+            )
+        }
+        Verdict::AboveMaximum { component, image } => {
+            r.revoked = true;
+            (
+                "above-maximum",
+                format!(
+                    "{} generation {image} is above 65534, which shim refuses",
+                    clip(component)
+                ),
+            )
+        }
+    };
+    r.sbat = code;
+    r.step(
+        "sbat.compare",
+        "shim sbat.c verify_single_entry: image generation below the level's is revoked",
+        code,
+        detail,
+    );
+    Ok(())
+}
+
+fn level_rows(bytes: &[u8]) -> Result<Vec<sbat::LevelEntry<'_>>, String> {
+    sbat::parse_level(bytes).map_err(|e| format!("sbat level: {e:?}"))
 }
 
 /// Run the check. Returns the rendered output and the exit status.
@@ -272,6 +417,13 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
     }
     if args.image.is_none() && args.sbat_section.is_none() && args.sbat_level.is_some() {
         return Err("--sbat-level needs --image or --sbat-section".into());
+    }
+    // An override would replace the rows shim reads from the image, or supply rows for an image that has none.
+    if args.image.is_some() && args.sbat_section.is_some() {
+        return Err(
+            "--sbat-section cannot be used with --image: the image's own .sbat section is what counts"
+                .into(),
+        );
     }
     let mut r = Report {
         decision: "no-hash-decision",
@@ -331,7 +483,9 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
                     "image.signatures",
                     "UEFI 2.11 32.2.4.1 (certificate table, data directory entry 5)",
                     "unreadable",
-                    "a certificate table is declared but lies outside the file or over the headers or a section".into(),
+                    "a certificate table is declared but lies outside the file, over the headers or a section, or does not \
+                     walk as certificate entries"
+                        .into(),
                 );
                 r.caveats.push(
                     "the declared certificate table could not be read, so the image is not known to be unsigned".into(),
@@ -396,7 +550,13 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
     } else {
         " (UEFI 32.5.3.3 A names SHA-256 only; other hash types are matched here as a stated policy choice, firmware may differ)"
     };
+    // With a certificate table that cannot be read, its bytes were hashed as trailing data, so the digest may not be
+    // the one a revocation entry holds. A file with no entries at all is more likely a failed dump than a `dbx`.
+    let digest_unreliable = image
+        .as_ref()
+        .is_some_and(|i| i.certificates().is_none() && declares_certificates(i));
     let mut forbidden = false;
+    let mut dbx_unanswered = false;
     if let Some(d) = &dbx {
         r.step(
             "dbx.contents",
@@ -405,6 +565,15 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
             counts("dbx", d),
         );
         let (n, text) = matches(d, alg, &digest);
+        let unanswered = if digest_unreliable {
+            Some(
+                "the declared certificate table cannot be read, so the image's Authenticode digest is not known",
+            )
+        } else if d.hashes.len() + d.x509 + d.x509_sha + d.other + d.bad_size == 0 {
+            Some("the dbx file holds no entries, which is not taken as a dbx that revokes nothing")
+        } else {
+            None
+        };
         if n > 0 {
             forbidden = true;
             r.step(
@@ -413,6 +582,15 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
                 "match",
                 format!("{n} matching dbx entries: {text}{alg_note}"),
             );
+        } else if let Some(why) = unanswered {
+            dbx_unanswered = true;
+            r.step(
+                "dbx.hash",
+                "UEFI 2.11 32.5.3.3 A",
+                "not-evaluated",
+                why.into(),
+            );
+            r.incomplete.push(format!("dbx: {why}"));
         } else {
             r.step(
                 "dbx.hash",
@@ -479,6 +657,11 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
                 "the digest is in db and in dbx; dbx wins".into(),
             );
         }
+    } else if allowed && dbx_unanswered {
+        r.caveats.push(
+            "the digest is in db, but it was not checked against dbx, so it is not reported allowed"
+                .into(),
+        );
     } else if allowed && unchecked_dbx(dbx.as_ref(), image.as_ref(), alg) {
         r.caveats.push(
             "the digest is in db, but dbx holds entries that were not checked and could forbid the image, so it is not reported allowed"
@@ -506,88 +689,32 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
         .as_deref()
         .map(|p| read_capped(p, MAX_TEXT))
         .transpose()?;
-    let section: Option<&[u8]> = match (&image, &section_file) {
-        (_, Some(f)) => Some(f.as_slice()),
-        (Some(img), None) => sbat_section(img)?,
-        (None, None) => None,
-    };
     let level_bytes = args
         .sbat_level
         .as_deref()
         .map(|p| read_capped(p, MAX_TEXT))
         .transpose()?;
-    if let Some(section) = section {
-        let rows = sbat::parse_image(section).map_err(|e| format!(".sbat: {e:?}"))?;
-        let mut d = format!("{} rows: ", rows.len());
-        for row in rows.iter().take(LIST_CAP) {
-            let _ = write!(d, "{} gen {}; ", clip(row.component), clip(row.generation));
-        }
-        if rows.len() > LIST_CAP {
-            let _ = write!(d, "and {} more", rows.len() - LIST_CAP);
-        }
-        r.step(
-            "sbat.section",
-            "shim SBAT.md, sbat.c (not UEFI policy)",
-            "read",
-            d,
-        );
-        if let Some(lb) = &level_bytes {
-            let level = sbat::parse_level(lb).map_err(|e| format!("sbat level: {e:?}"))?;
-            let (code, detail) = match sbat::evaluate(&rows, &level) {
-                Verdict::Pass => ("pass", "no component falls below the level".to_string()),
-                Verdict::Revoked {
-                    component,
-                    image,
-                    level,
-                } => {
-                    r.revoked = true;
-                    (
-                        "revoked",
-                        format!(
-                            "{} generation {image} is below the level's {level}",
-                            clip(component)
-                        ),
-                    )
-                }
-                Verdict::AboveMaximum { component, image } => {
-                    r.revoked = true;
-                    (
-                        "above-maximum",
-                        format!(
-                            "{} generation {image} is above 65534, which shim refuses",
-                            clip(component)
-                        ),
-                    )
-                }
-            };
-            r.sbat = code;
-            r.step(
-                "sbat.compare",
-                "shim sbat.c verify_single_entry: image generation below the level's is revoked",
-                code,
-                detail,
-            );
-        } else {
-            r.step(
-                "sbat.compare",
-                "shim sbat.c",
-                "not-compared",
-                "no --sbat-level given".into(),
-            );
-        }
-    } else if image.is_some() && level_bytes.is_some() {
-        r.sbat = "no-section";
-        r.step(
-            "sbat.section",
-            "shim pe.c verify_sbat_section",
-            "no-section",
-            "the image has no .sbat section; shim's rule differs by loader and is not modelled"
-                .into(),
-        );
+    let section = match (&image, &section_file) {
+        (_, Some(f)) if f.is_empty() => Some((
+            "--sbat-section file",
+            Section::Missing("the --sbat-section file is empty"),
+        )),
+        (_, Some(f)) => Some(("--sbat-section file", Section::Bytes(f.as_slice()))),
+        (Some(img), None) => Some(("image's .sbat section", sbat_section(img))),
+        (None, None) => None,
+    };
+    if let Some((source, section)) = section {
+        sbat_steps(&mut r, source, section, level_bytes.as_deref())?;
     }
 
     let out = if args.json { json(&r, args) } else { text(&r) };
-    let code = if r.revoked { EXIT_REVOKED } else { EXIT_CLEAN };
+    let code = if r.revoked {
+        EXIT_REVOKED
+    } else if r.incomplete.is_empty() {
+        EXIT_CLEAN
+    } else {
+        EXIT_UNCHECKED
+    };
     Ok((out, code))
 }
 
@@ -608,6 +735,9 @@ fn text(r: &Report) -> String {
     let _ = writeln!(o, "\nhash decision: {}\nsbat: {}", r.decision, r.sbat);
     for c in &r.caveats {
         let _ = writeln!(o, "caveat: {c}");
+    }
+    for c in &r.incomplete {
+        let _ = writeln!(o, "incomplete: {c}");
     }
     let _ = writeln!(o, "not evaluated by this tool:");
     for n in NOT_EVALUATED {
@@ -668,6 +798,14 @@ fn json(r: &Report, args: &Args) -> String {
     );
     o.push_str(",\"caveats\":[");
     o.push_str(&r.caveats.iter().map(|c| q(c)).collect::<Vec<_>>().join(","));
+    o.push_str("],\"incomplete\":[");
+    o.push_str(
+        &r.incomplete
+            .iter()
+            .map(|c| q(c))
+            .collect::<Vec<_>>()
+            .join(","),
+    );
     o.push_str("],\"not_evaluated\":[");
     o.push_str(
         &NOT_EVALUATED

@@ -382,10 +382,237 @@ fn an_unreadable_certificate_table_is_not_an_unsigned_image() {
             &format!("db-{name}"),
             &list(SignatureType::Sha256, &sha256_entry(&d.try_into().unwrap())),
         );
-        let (_, out, _) = run(&["--image", &img, "--db", &db, "--dbx", &dbx]);
+        let (code, out, _) = run(&["--image", &img, "--db", &db, "--dbx", &dbx]);
+        assert_eq!(code, 2, "{name}: {out}");
         assert!(
             out.contains("hash decision: no-hash-decision") && out.contains("[unreadable]"),
             "{name}: {out}"
         );
     }
+}
+
+/// The unsigned image with `headers.len()` section headers, all named and filled by the caller: `(name, data,
+/// VirtualSize)`, 0x200 bytes of data each.
+fn with_sections(sections: &[(&[u8], &[u8], u32)]) -> Vec<u8> {
+    let mut v = image(b"", false);
+    v.truncate(HEADERS);
+    v[E_LFANEW + 6..E_LFANEW + 8]
+        .copy_from_slice(&u16::try_from(sections.len()).unwrap().to_le_bytes());
+    for (i, (name, data, virtual_size)) in sections.iter().enumerate() {
+        let at = SECTION_TABLE + 40 * i;
+        v[at..at + 40].fill(0);
+        v[at..at + name.len()].copy_from_slice(name);
+        let ptr = u32::try_from(HEADERS + 0x200 * i).unwrap();
+        v[at + 8..at + 12].copy_from_slice(&virtual_size.to_le_bytes());
+        v[at + 16..at + 20].copy_from_slice(&0x200u32.to_le_bytes());
+        v[at + 20..at + 24].copy_from_slice(&ptr.to_le_bytes());
+        let mut d = data.to_vec();
+        d.resize(0x200, 0);
+        v.extend_from_slice(&d);
+    }
+    v
+}
+
+const NEW: &[u8] = b"shim,9,V,p,1,u\n";
+const OLD: &[u8] = b"shim,1,V,p,1,u\n";
+const LEVEL: &[u8] = b"sbat,1,2025010100\nshim,4\n";
+
+fn check_image(name: &str, bytes: &[u8]) -> (i32, String) {
+    let img = file(name, bytes);
+    let level = file(&format!("{name}.level"), LEVEL);
+    let (code, out, err) = run(&["--image", &img, "--sbat-level", &level]);
+    (code, out + &err)
+}
+
+#[test]
+fn the_sbat_section_is_the_one_shim_reads() {
+    // A name that only starts like `.sbat` is not the section.
+    let (code, out) = check_image(
+        "decoy.efi",
+        &with_sections(&[(b".sbat\0X", NEW, 0), (b".sbat", OLD, 0)]),
+    );
+    assert_eq!(code, 3, "{out}");
+    // Two sections never pass, whichever comes first and even when shim would ignore the first.
+    for (name, first) in [("dup.efi", 0u32), ("dup-ignored.efi", 0x1000)] {
+        let (code, out) = check_image(
+            name,
+            &with_sections(&[(b".sbat", NEW, first), (b".sbat", NEW, 0)]),
+        );
+        assert_eq!(code, 2, "{name}: {out}");
+        assert!(out.contains("more than one .sbat"), "{out}");
+    }
+    // SizeOfRawData below VirtualSize: shim ignores the section.
+    let (code, out) = check_image("vs.efi", &with_sections(&[(b".sbat", NEW, 0x201)]));
+    assert_eq!(code, 2, "{out}");
+    assert!(
+        out.contains("sbat: no-section") && !out.contains("sbat: pass"),
+        "{out}"
+    );
+    // Equal is enough.
+    let (code, out) = check_image("vs-eq.efi", &with_sections(&[(b".sbat", NEW, 0x200)]));
+    assert_eq!(code, 0, "{out}");
+    for at in [SECTION_TABLE + 24, SECTION_TABLE + 32] {
+        let mut b = with_sections(&[(b".sbat", NEW, 0)]);
+        b[at] = 1;
+        let (code, out) = check_image("reloc.efi", &b);
+        assert_eq!(code, 2, "{out}");
+        assert!(out.contains("relocations"), "{out}");
+    }
+}
+
+#[test]
+fn an_empty_section_is_missing_whatever_its_pointer_says() {
+    for pointer in [0u32, 0xFFFF_FFF0] {
+        let mut b = with_sections(&[(b".sbat", NEW, 0)]);
+        b[SECTION_TABLE + 16..SECTION_TABLE + 20].fill(0);
+        b[SECTION_TABLE + 20..SECTION_TABLE + 24].copy_from_slice(&pointer.to_le_bytes());
+        let (code, out) = check_image("zero.efi", &b);
+        assert_eq!(code, 2, "{pointer:#x}: {out}");
+        assert!(out.contains("sbat: no-section"), "{out}");
+    }
+    let (code, out) = check_image("none.efi", &with_sections(&[(b".text", NEW, 0)]));
+    assert_eq!(code, 2, "{out}");
+}
+
+#[test]
+fn nothing_to_compare_is_not_a_pass() {
+    // A section of NULs has bytes and no rows.
+    let (code, out) = check_image("nul.efi", &with_sections(&[(b".sbat", b"", 0)]));
+    assert_eq!(code, 2, "{out}");
+    assert!(
+        out.contains("no .sbat rows") && !out.contains("sbat: pass"),
+        "{out}"
+    );
+    let level = file("some.level", LEVEL);
+    let h = hex(&[1; 32]);
+    for (name, bytes) in [("e.sbat", &b""[..]), ("nul.sbat", &[0; 512][..])] {
+        let f = file(name, bytes);
+        let (code, out, _) = run(&["--digest", &h, "--sbat-section", &f, "--sbat-level", &level]);
+        assert_eq!(code, 2, "{name}: {out}");
+        assert!(!out.contains("sbat: pass"), "{out}");
+    }
+    let section = file("new.sbat", NEW);
+    let img = file("new.efi", &with_sections(&[(b".sbat", NEW, 0)]));
+    let bare = file("bare.efi", &with_sections(&[(b".text", NEW, 0)]));
+    for (name, bytes) in [("e.level", &b""[..]), ("nl.level", &b"\r\n\n"[..])] {
+        let level = file(name, bytes);
+        for args in [
+            vec!["--image", img.as_str()],
+            vec!["--image", bare.as_str()],
+            vec!["--digest", h.as_str(), "--sbat-section", section.as_str()],
+        ] {
+            let mut args = args;
+            args.extend(["--sbat-level", level.as_str()]);
+            let (code, out, _) = run(&args);
+            assert_eq!(code, 2, "{name} {args:?}: {out}");
+            assert!(
+                out.contains("holds no rows") && !out.contains("sbat: pass"),
+                "{out}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_override_cannot_replace_the_images_rows_and_the_source_is_said() {
+    let img = file("old.efi", &with_sections(&[(b".sbat", OLD, 0)]));
+    let new = file("override.sbat", NEW);
+    let level = file("o.level", LEVEL);
+    let (code, out, err) = run(&[
+        "--image",
+        &img,
+        "--sbat-section",
+        &new,
+        "--sbat-level",
+        &level,
+    ]);
+    assert_eq!(code, 2, "{out}");
+    assert!(err.contains("cannot be used with --image"), "{err}");
+    let (_, out, _) = run(&["--image", &img, "--sbat-level", &level]);
+    assert!(out.contains("rows from the image's .sbat section"), "{out}");
+    let h = hex(&[1; 32]);
+    let (_, out, _) = run(&[
+        "--digest",
+        &h,
+        "--sbat-section",
+        &new,
+        "--sbat-level",
+        &level,
+    ]);
+    assert!(out.contains("rows from the --sbat-section file"), "{out}");
+}
+
+#[test]
+fn an_unreadable_certificate_table_leaves_dbx_unanswered() {
+    let dbx = file(
+        "dbx7",
+        &list(SignatureType::Sha256, &sha256_entry(&[0x77; 32])),
+    );
+    let signed = image(GRUB, true);
+    let mut past_end = signed.clone();
+    past_end[CERT_ENTRY + 4..CERT_ENTRY + 8].copy_from_slice(&24u32.to_le_bytes());
+    let mut short = signed.clone();
+    let entry = signed.len() - 16;
+    short[entry..entry + 4].copy_from_slice(&4u32.to_le_bytes());
+    // A well-formed entry in the unused end of the headers.
+    let mut headers = signed.clone();
+    headers[0x1C0..0x1C8].copy_from_slice(&[16, 0, 0, 0, 0, 2, 2, 0]);
+    headers[CERT_ENTRY..CERT_ENTRY + 4].copy_from_slice(&0x1C0u32.to_le_bytes());
+    for (name, bytes) in [
+        ("past.efi", past_end),
+        ("short.efi", short),
+        ("hdr.efi", headers),
+    ] {
+        let img = file(name, &bytes);
+        for json in [false, true] {
+            let mut args = vec!["--image", img.as_str(), "--dbx", dbx.as_str()];
+            if json {
+                args.push("--json");
+            }
+            let (code, out, err) = run(&args);
+            // pekit 0.2.0 refuses some of these outright; 0.2.1 reads the image without a table.
+            assert_eq!(code, 2, "{name}: {out}{err}");
+            assert!(!out.contains("no-match"), "{name}: {out}");
+            assert!(
+                out.contains("certificate") || err.contains("certificate"),
+                "{name}: {out}{err}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_empty_dbx_is_not_a_clean_one() {
+    let d = [0x5Au8; 32];
+    let h = hex(&d);
+    let db = file("db8", &list(SignatureType::Sha256, &sha256_entry(&d)));
+    let empty = file("dbx8", b"");
+    // A list header with no entries.
+    let mut header = SignatureType::Sha256.guid().as_bytes().to_vec();
+    header.extend_from_slice(&28u32.to_le_bytes());
+    header.extend_from_slice(&0u32.to_le_bytes());
+    header.extend_from_slice(&48u32.to_le_bytes());
+    let header = file("dbx9", &header);
+    for dbx in [&empty, &header] {
+        let (code, out, _) = run(&["--digest", &h, "--db", &db, "--dbx", dbx]);
+        assert_eq!(code, 2, "{out}");
+        assert!(
+            out.contains("holds no entries")
+                && !out.contains("allowed-by-db-hash")
+                && !out.contains("no-match\n   rule: UEFI 2.11 32.5.3.3 A"),
+            "{out}"
+        );
+        assert!(!out.contains("dbx.hash [no-match]"), "{out}");
+    }
+    let (code, js, _) = run(&["--digest", &h, "--dbx", &empty, "--json"]);
+    assert_eq!(code, 2);
+    assert_json(&js);
+    assert!(js.contains("\"incomplete\":[\"dbx: "), "{js}");
+}
+
+#[test]
+fn a_plus_sign_is_not_a_hex_digit() {
+    let (code, _, err) = run(&["--digest", &"+f".repeat(32)]);
+    assert_eq!(code, 2);
+    assert!(err.contains("not hexadecimal"), "{err}");
 }

@@ -6,9 +6,12 @@
 //! sbkit-cli sbat <sbat-section-file> <sbatlevel-file>     is the image revoked by the level?
 //! ```
 //!
-//! One line on stdout. Exit status: 0 not revoked, 3 revoked, 2 usage or input error. `dbx` takes the raw data of the
-//! variable (an `EFI_SIGNATURE_LIST` sequence, not an authenticated-variable file); the digest algorithm is chosen
-//! by the hex length (40, 56, 64, 96 or 128 digits). Signature lists of other types are skipped and counted.
+//! `dbx` and `sbat` print one line on stdout, or on stderr when the answer is 2. Exit status: 0 not revoked, 3 revoked,
+//! 2 usage or input error, or the question could not be fully checked. `dbx` takes the raw data of the variable (an
+//! `EFI_SIGNATURE_LIST` sequence, not an authenticated-variable file); the digest algorithm is chosen by the hex length
+//! (40, 56, 64, 96 or 128 digits). A digest it does not find is 0 only when every entry is a hash of that algorithm:
+//! certificate entries, other types, wrong-sized entries, hashes of another algorithm and a file with no entries are 2.
+//! `sbat` answers 2 for a section or a level with no rows.
 
 use std::process::ExitCode;
 
@@ -22,16 +25,6 @@ use sbkit::sbat::{Verdict, evaluate, parse_image, parse_level};
 const OK: u8 = 0;
 const ERR: u8 = 2;
 const REVOKED: u8 = 3;
-
-fn hex(s: &str) -> Option<Vec<u8>> {
-    if s.len() % 2 != 0 || !s.is_ascii() {
-        return None;
-    }
-    (0..s.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
-        .collect()
-}
 
 fn alg_for(digest_len: usize) -> Option<HashAlg> {
     [
@@ -58,7 +51,7 @@ fn alg_of(kind: SignatureType) -> Option<HashAlg> {
 
 fn dbx(path: &str, digest_hex: &str) -> Result<u8, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-    let digest = hex(digest_hex).ok_or("digest is not hexadecimal")?;
+    let digest = check::parse_hex(digest_hex).ok_or("digest is not hexadecimal")?;
     let alg = alg_for(digest.len()).ok_or("digest length is not 20, 28, 32, 48 or 64 bytes")?;
     let mut entries = Vec::new();
     let mut skipped = 0usize;
@@ -80,10 +73,18 @@ fn dbx(path: &str, digest_hex: &str) -> Result<u8, String> {
         "{} hash entries, {skipped} other entries skipped",
         entries.len()
     );
+    let other_alg = entries.iter().filter(|e| e.alg() != alg).count();
     if let Some(hit) = find(&entries, alg, &digest) {
         let owner = efikit::Guid::from_bytes(hit.owner);
         println!("revoked: entry {} of {note}, owner {owner}", hit.index);
         Ok(REVOKED)
+    } else if entries.is_empty() && skipped == 0 {
+        Err(format!("could not check: {path} holds no entries"))
+    } else if skipped + other_alg > 0 {
+        Err(format!(
+            "could not check: digest not found, but {other_alg} hash entries of another algorithm and {skipped} other \
+             entries were not checked"
+        ))
     } else {
         println!("not revoked by this dump ({note})");
         Ok(OK)
@@ -95,6 +96,12 @@ fn sbat(section: &str, level: &str) -> Result<u8, String> {
     let level = std::fs::read(level).map_err(|e| format!("{level}: {e}"))?;
     let image = parse_image(&section).map_err(|e| format!("section: {e:?}"))?;
     let level = parse_level(&level).map_err(|e| format!("level: {e:?}"))?;
+    if level.is_empty() {
+        return Err("could not check: the level holds no rows".into());
+    }
+    if image.is_empty() {
+        return Err("could not check: the section holds no rows".into());
+    }
     match evaluate(&image, &level) {
         Verdict::Pass => {
             println!("pass");

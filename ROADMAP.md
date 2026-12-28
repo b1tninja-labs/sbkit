@@ -86,7 +86,7 @@ against Python `hashlib` vectors and against an independent exclusion-and-hash o
 image's certificate table entries (not verified), summarises `db` and `dbx` by entry kind, looks the digest up in their
 hash entries (dbx wins), reports X.509 and X.509-revocation entries as `not-evaluated`, reads the `.sbat` section and
 compares it with an `SbatLevel` payload, and prints every step with its rule as text or as one JSON object. Also
-`dbx <file> <hex>` and `sbat <section> <level>`. Exit status 0 clean, 3 revoked, 2 error. Tests: `sbkit-cli/tests/check.rs`
+`dbx <file> <hex>` and `sbat <section> <level>`. Exit status 3 revoked; 2 usage or input error, or a question that could not be answered; otherwise 0. Tests: `sbkit-cli/tests/check.rs`
 (hand-built image and lists; a truncation and bit-flip sweep for hostile input; output size bound), `tests/cli.rs`,
 `src/sha256.rs` unit tests; mutation-checked 2026-12-05 (dbx hit ignored, list cap removed, SHA-256 length field byte
 order).

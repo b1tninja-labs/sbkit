@@ -72,9 +72,10 @@ fn a_digest_of_another_length_never_matches_and_bad_input_is_exit_2() {
     let file = temp("dbx2.bin");
     std::fs::write(&file, sha256_list(&[([1; 16], [0x11; 32])])).unwrap();
     let f = file.to_str().unwrap();
-    // A SHA-1-length digest whose bytes are the start of the listed one: not a match.
-    let (code, _) = run(&["dbx", f, &hex(&[0x11u8; 20])]);
-    assert_eq!(code, 0);
+    // A SHA-1-length digest whose bytes are the start of the listed one: not a match, and the SHA-256 entry says
+    // nothing about it.
+    let (code, out) = run(&["dbx", f, &hex(&[0x11u8; 20])]);
+    assert_eq!((code, out.as_str()), (2, ""));
     assert_eq!(run(&["dbx", f, "xyz"]).0, 2);
     assert_eq!(run(&["dbx", f, "1122"]).0, 2);
     assert_eq!(run(&["dbx", "no-such-file", &hex(&[0u8; 32])]).0, 2);
@@ -108,4 +109,59 @@ fn sbat_pass_and_revoked() {
     std::fs::write(&section, "grub,7,a,b,c,d\n").unwrap();
     let (code, out) = run(&["sbat", section.to_str().unwrap(), level.to_str().unwrap()]);
     assert_eq!((code, out.as_str()), (0, "pass\n"));
+}
+
+/// One list of `kind_guid` holding one entry of `len` bytes.
+fn one_entry_list(kind_guid: [u8; 16], len: usize) -> Vec<u8> {
+    let sig = u32::try_from(16 + len).unwrap();
+    let mut v = kind_guid.to_vec();
+    v.extend_from_slice(&(28 + sig).to_le_bytes());
+    v.extend_from_slice(&0u32.to_le_bytes());
+    v.extend_from_slice(&sig.to_le_bytes());
+    v.extend(vec![9u8; 16 + len]);
+    v
+}
+
+#[test]
+fn dbx_entries_that_cannot_be_compared_are_exit_2() {
+    use efikit::sig::SignatureType;
+    let digest = hex(&[0x33u8; 32]);
+    let listed = sha256_list(&[([1; 16], [0x11; 32])]);
+    let sha384 = one_entry_list(*SignatureType::Sha384.guid().as_bytes(), 48);
+    let x509 = one_entry_list(*SignatureType::X509.guid().as_bytes(), 20);
+    let file = temp("dbx4.bin");
+    let f = file.to_str().unwrap();
+    for extra in [&sha384, &x509] {
+        let mut bytes = listed.clone();
+        bytes.extend_from_slice(extra);
+        std::fs::write(&file, &bytes).unwrap();
+        let (code, out) = run(&["dbx", f, &digest]);
+        assert_eq!((code, out.as_str()), (2, ""));
+        // A hit is still a hit.
+        assert_eq!(run(&["dbx", f, &hex(&[0x11u8; 32])]).0, 3);
+    }
+    std::fs::write(&file, b"").unwrap();
+    assert_eq!(run(&["dbx", f, &digest]).0, 2);
+    std::fs::write(&file, &listed).unwrap();
+    assert_eq!(run(&["dbx", f, &digest]).0, 0);
+    // `from_str_radix` takes a sign; the CLI does not.
+    assert_eq!(run(&["dbx", f, &"+f".repeat(32)]).0, 2);
+}
+
+#[test]
+fn sbat_with_no_rows_is_exit_2() {
+    let rows = temp("s.csv");
+    let level = temp("l.csv");
+    let empty = temp("empty.csv");
+    std::fs::write(&rows, "grub,7,a,b,c,d\n").unwrap();
+    std::fs::write(&level, "grub,7\n").unwrap();
+    std::fs::write(&empty, "").unwrap();
+    let (r, l, e) = (
+        rows.to_str().unwrap(),
+        level.to_str().unwrap(),
+        empty.to_str().unwrap(),
+    );
+    assert_eq!(run(&["sbat", e, l]), (2, String::new()));
+    assert_eq!(run(&["sbat", r, e]), (2, String::new()));
+    assert_eq!(run(&["sbat", r, l]).0, 0);
 }

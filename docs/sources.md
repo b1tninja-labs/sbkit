@@ -193,6 +193,13 @@ was read directly; msdocs likewise). Results that change or add to what the rows
   sha does not resolve on the GitHub contents API): `pe.c` `verify_sbat_section`, `verify.c` `shim_verify` and `loader-proto.c`
   (where `in_protocol` is set), `include/sbat.h`, `include/sbat_var_defs.h`, `sbat.c`, `csv.c`. `mok.c` (`SbatLevelRT`
   mirroring) was **not** read. Copies are outside the repository.
+- **shim `.sbat` section choice (2026-12-28, `sbkit-cli` `check`):** `rhboot/shim` `verify.c` `verify_buffer_sbat` at
+  `70f6c63fb33f5d36ba068151629ac95393973d93` (read through `gh api`; the function is the same on main at `0160cf53`).
+  A section is `.sbat` only when all 8 name bytes are `.sbat` and three NULs; it is used only when `SizeOfRawData` is non-zero
+  and at least `VirtualSize`, and its length is then `SizeOfRawData`; a second `.sbat` after a used one, relocations on it, or a
+  range outside the image refuse the image; otherwise `pe.c` `verify_sbat_section` gets a null section. It also shows that
+  an empty variable accepts before anything else and that a section whose text has no rows has nothing to compare, so shim
+  accepts it. `sbkit-cli` is stricter on purpose: any second `.sbat` header is refused, and no rows is not reported as a pass.
 
 ## Source state, 2026-12-13 (supersedes the "not loaded" and "no tool" notes above)
 

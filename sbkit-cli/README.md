@@ -14,12 +14,32 @@ sbkit-cli sbat <sbat-section-file> <sbatlevel-file>
 `check` is the feature: it takes a PE image (or just a digest), the raw data of the `db` and `dbx` variables (an
 `EFI_SIGNATURE_LIST` sequence, not an authenticated-variable file) and an `SbatLevel` payload, and prints each step it
 took, the rule it applied (section of UEFI 2.11 or shim source), the result, and a decision, as text or with `--json`
-as one JSON object. Exit status: 0 nothing revoked by the steps it can evaluate, 3 revoked (dbx hash hit or SBAT
-generation below the level), 2 usage or input error.
+as one JSON object.
+
+Exit status of `check`: 3 revoked (dbx hash hit or SBAT generation below the level); otherwise 2 for a usage or input
+error, or when a question that was asked could not be answered (the report is still printed, with an `incomplete:` line,
+or the `incomplete` array in JSON); otherwise 0, nothing revoked by the steps it can evaluate. It is 2 when:
+
+- `--dbx` is given and the image declares a certificate table that cannot be read (its bytes would be hashed as data,
+  so the digest could miss a revoked one), or the dbx file holds no entries;
+- `--sbat-level` is given and there is nothing to compare: the level has no rows, the image has no usable `.sbat`
+  section (shim's answer then depends on which loader verifies, which the tool is not told), or the rows are empty;
+- the `.sbat` section cannot be read as shim reads it: two sections of that name, relocations, over the cap, or text
+  that does not parse.
+
+`--sbat-section` cannot be combined with `--image`: it would replace the rows shim reads. A missing `--dbx` or
+`--sbat-level` means the question was not asked, and does not by itself make the status 2. Certificate entries in dbx do
+not either; they are reported `not-evaluated`.
+
+`dbx` exits 2 when the digest is not found but the file holds entries it could not compare (certificate entries, other
+types, wrong-sized entries, hashes of another algorithm) or no entries at all. `sbat` exits 2 when the section or the
+level has no rows. A digest is hexadecimal digits only.
 
 What it **does**: computes the Authenticode SHA-256 of the image (the digest ranges are `pekit`'s), looks the digest up in
 the hash entries of `db` and `dbx` (dbx wins, UEFI 2.11 32.5.3.3), counts and names the other entries, lists the image's
-certificate table entries, reads the `.sbat` section and compares it with the level as shim does.
+certificate table entries, reads the `.sbat` section and compares it with the level as shim does (shim `verify.c`
+`verify_buffer_sbat`: the section named exactly `.sbat`, used only when `SizeOfRawData` is non-zero and at least
+`VirtualSize`; unlike shim, a second section of that name is always refused).
 
 What it **does not do** (printed with every report): verify any PKCS #7 signature; build or check an X.509 chain, so no
 `EFI_CERT_X509` entry is matched and no `EFI_CERT_X509_SHA*` revocation entry is evaluated; read timestamps or `dbt`;
