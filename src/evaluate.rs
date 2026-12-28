@@ -19,8 +19,8 @@ use crate::revocation::{
 };
 use crate::sbat::{self, ImageEntry, LevelEntry, LoaderKind, MissingSection};
 use crate::seam::{
-    CertificateReader, Failure, Hasher, Outcome, Pkcs7Verifier, SignerResult, TimestampEvidence,
-    VerifyRequest, verify_with,
+    Capability, CertificateReader, Failure, Hasher, Outcome, Pkcs7Verifier, SignerResult,
+    TimestampEvidence, VerifyRequest, verify_with,
 };
 use crate::verdict::{Gap, Reason, Rule, Shortfall, Step, Trace, Verdict};
 
@@ -339,28 +339,7 @@ fn one_signature(
         s.blocked |= dbx_has_certificates;
         return;
     }
-    let trust: Vec<&[u8]> = input.db.certificates.iter().map(|c| c.der).collect();
-    let candidates: Vec<&[u8]> = input.dbx.certificates.iter().map(|c| c.der).collect();
-    let timestamp_trust: Vec<&[u8]> = input.dbt.certificates.iter().map(|c| c.der).collect();
-    let mut outcome = Outcome::NeedsVerifier;
-    let mut used_alg: Option<HashAlg> = None;
-    for d in input.image.digests {
-        outcome = verify_with(
-            seam.verifier,
-            &VerifyRequest {
-                signature: sig.blob,
-                digest: d.digest,
-                alg: d.alg,
-                trust: &trust,
-                candidates: &candidates,
-                timestamp_trust: &timestamp_trust,
-            },
-        );
-        used_alg = Some(d.alg);
-        if !matches!(outcome, Outcome::Failed(Failure::DigestMismatch)) {
-            break;
-        }
-    }
+    let (outcome, used_alg) = verify_any(input, seam, index, sig, s);
     let signer = match outcome {
         Outcome::Verified(r) => r,
         Outcome::NeedsVerifier => {
@@ -412,6 +391,55 @@ fn one_signature(
             Some(m.chain_index),
         );
     }
+}
+
+/// Ask the verifier about one signature with each image digest in turn, until one gets an answer other than "that
+/// digest is not the signed one" or "I lack that algorithm". Returns the answer and the algorithm last asked about.
+fn verify_any(
+    input: &Input<'_>,
+    seam: &Seam<'_>,
+    index: usize,
+    sig: &Signature<'_>,
+    s: &mut State,
+) -> (Outcome, Option<HashAlg>) {
+    let trust: Vec<&[u8]> = input.db.certificates.iter().map(|c| c.der).collect();
+    let candidates: Vec<&[u8]> = input.dbx.certificates.iter().map(|c| c.der).collect();
+    let timestamp_trust: Vec<&[u8]> = input.dbt.certificates.iter().map(|c| c.der).collect();
+    let mut outcome = Outcome::NeedsVerifier;
+    let mut used_alg = None;
+    // The signature may cover a later digest, and then `dbx` must see its chain.
+    let mut unsupported: Option<Capability> = None;
+    for d in input.image.digests {
+        outcome = verify_with(
+            seam.verifier,
+            &VerifyRequest {
+                signature: sig.blob,
+                digest: d.digest,
+                alg: d.alg,
+                trust: &trust,
+                candidates: &candidates,
+                timestamp_trust: &timestamp_trust,
+            },
+        );
+        used_alg = Some(d.alg);
+        match outcome {
+            Outcome::Unsupported(c @ Capability::DigestAlgorithm(_)) => unsupported = Some(c),
+            Outcome::Failed(Failure::DigestMismatch) => {}
+            _ => break,
+        }
+    }
+    if let Some(capability) = unsupported {
+        match outcome {
+            // A mismatch with the other digests does not say the data is bad: one digest was never compared.
+            Outcome::Failed(Failure::DigestMismatch) => {
+                outcome = Outcome::Unsupported(capability);
+            }
+            Outcome::Unsupported(_) => {}
+            // Another digest gave an answer; the trace still says that one could not be tried.
+            _ => s.could_not_ask(Rule::Signature, Some(index), Shortfall::VerifierUnsupported),
+        }
+    }
+    (outcome, used_alg)
 }
 
 /// The `dbx` certificate rules (32.5.3.3 B and C) for one verified signer chain.

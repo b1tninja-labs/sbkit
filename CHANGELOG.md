@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (not published)
+
+- **Fix:** `evaluate` stopped at a verifier that lacks one image digest algorithm. It now tries the remaining digests, so a `dbx` certificate revocation or a `db` match on a signature over a later digest is no longer missed; the trace records the gap.
+- CI covers `sbkit-cli`; actions are pinned; the release workflow also tests on the minimum Rust version.
+
 ## 0.2.1 - 2026-12-25
 
 - **Fix, affects `sbkit-cli` 0.2.0 and earlier:** `check` treated an image whose certificate table is declared but

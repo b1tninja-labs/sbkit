@@ -26,7 +26,7 @@ image or workflow may ship, and a test that needs a real dump reads it from `SBK
 - `sbkit` (the library) has no dependency.
 - `sbkit-cli` depends on `sbkit`, `efikit` and `pekit`, each by path with a `version` beside it, which is what
   `cargo publish` uses. Publish a new `efikit` or `pekit` first, then `sbkit`, then `sbkit-cli`.
-- The workflows check the library only: the CLI needs `efikit` and `pekit` checked out beside the repository.
+- `ci.yml` checks the CLI with `efikit` and `pekit` checked out beside the repository, pinned to their 0.2.0 commits; `release.yml` covers the library only.
 
 ## A release
 
@@ -39,6 +39,4 @@ published version can only be yanked, so the environment approval is the gate. T
 
 ## Pinned actions
 
-`release.yml` pins `actions/checkout` v6, `dtolnay/rust-toolchain` (stable) and `rust-lang/crates-io-auth-action` v1.0.6
-to the commits rdpkit's template pinned (looked up there on 2026-12-05); they were copied, not re-looked-up here.
-`ci.yml` still uses floating tags; pin them the same way when it is next edited.
+`ci.yml` and `release.yml` pin every action to a full commit SHA with a version comment (looked up with `gh api` on 2026-12-28).

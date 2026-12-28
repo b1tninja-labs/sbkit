@@ -107,7 +107,7 @@ does not reproduce any one firmware.
 | `.sbat` missing-section rule by loader kind in the CLI | a CLI option naming the loader |
 | Authenticated-variable files (`.auth`, `.efiauth`) as `db` and `dbx` input | `efikit` `auth.v2` to strip the header; then `sb.update.*` |
 | A real dbx and a real signed image through `check` | collections 2 and 8, or files from the owner (`sb.real.*`); today only hand-built inputs are tested |
-| CI and the release workflow for the CLI | check `efikit` and `pekit` out beside the repository (`docs/publishing.md`) |
+| The release workflow for the CLI (CI covers it) | check `efikit` and `pekit` out beside the repository (`docs/publishing.md`) |
 
 ## Owner decisions
 
