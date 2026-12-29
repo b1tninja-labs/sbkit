@@ -5,6 +5,10 @@
 //! verify any PKCS #7 signature or X.509 chain, so no certificate entry is ever evaluated. An image is not reported "allowed"
 //! while `dbx` holds entries that could forbid it and were not checked. It reads files only, never writes, and caps every input and every list it prints.
 //!
+//! The image digest is pekit's. edk2's `HashPeImage` builds another byte stream for some layouts (`edk2_difference`);
+//! for those, a `dbx` miss is not an answer and a `db` hit does not allow. A hash entry of `dbx` that could not be
+//! compared (another algorithm, unknown list type, wrong size) leaves the question unanswered too.
+//!
 //! Exit status: 3 when a step revoked; otherwise 2 when a question that was asked could not be answered (listed under
 //! `incomplete`), or for a usage or input error; otherwise 0.
 #![allow(clippy::too_many_lines, clippy::similar_names)] // one straight-line report; `db` and `dbx` are UEFI's names
@@ -200,25 +204,91 @@ fn counts(name: &str, db: &Db<'_>) -> String {
     )
 }
 
-/// Whether `dbx` holds entries this tool did not check that could forbid the image: entries of another or wrong-sized
-/// kind, or certificate entries unless the image is known to carry no signature (a bare digest says nothing about that).
-fn unchecked_dbx(dbx: Option<&Db<'_>>, image: Option<&Image<'_>>, alg: HashAlg) -> bool {
+/// Whether `dbx` holds certificate entries that could forbid the image: any, unless the image is known to carry no
+/// signature (a bare digest says nothing about that). Hash entries that were not compared make `dbx` unanswered instead.
+fn unchecked_certificates(dbx: Option<&Db<'_>>, image: Option<&Image<'_>>) -> bool {
     let unsigned = image.is_some_and(|i| !declares_certificates(i));
-    // Only one digest was looked up, so a hash entry of another algorithm was not asked about.
-    dbx.is_some_and(|d| {
-        d.other + d.bad_size > 0
-            || d.hashes.iter().any(|e| e.alg() != alg)
-            || (d.x509 + d.x509_sha > 0 && !unsigned)
+    dbx.is_some_and(|d| d.x509 + d.x509_sha > 0 && !unsigned)
+}
+
+/// Why `dbx` hash entries were left uncompared, if any were. Only one digest is looked up.
+fn uncompared(db: &Db<'_>, alg: HashAlg) -> Option<String> {
+    let other_alg = db.hashes.iter().filter(|e| e.alg() != alg).count();
+    (other_alg + db.other + db.bad_size > 0).then(|| {
+        format!(
+            "{other_alg} hash entries of another algorithm than {}, {} entries of unknown type and {} wrong-sized \
+             entries were not compared",
+            alg_name(alg),
+            db.other,
+            db.bad_size
+        )
     })
+}
+
+/// Index of the certificate table among the data directories.
+const CERTIFICATE_DIRECTORY: usize = 4;
+
+/// Whether `NumberOfRvaAndSizes` declares the certificate entry but `SizeOfOptionalHeader` has no room for it. pekit
+/// then reads no entry; edk2 goes by `NumberOfRvaAndSizes` alone and reads (and skips) the 8 bytes there.
+fn certificate_entry_cut_off(image: &Image<'_>) -> bool {
+    let h = image.headers();
+    h.number_of_rva_and_sizes_declared() as usize > CERTIFICATE_DIRECTORY
+        && h.directory_count() <= CERTIFICATE_DIRECTORY
+}
+
+/// Why edk2 might not hash the bytes pekit hashes, or `None` when the two streams are the same. edk2
+/// (`DxeImageVerificationLib.c` `HashPeImage`, edk2-stable202611) hashes the headers, then the whole raw data of each
+/// section in `PointerToRawData` order, then the file from offset `SizeOfHeaders + sum of SizeOfRawData` for
+/// `file size - that offset - certificate directory Size` bytes. That equals pekit's stream when each section starts
+/// where the one before it (or the headers) ends and the certificate table, if the directory has a size, ends the file.
+/// Padding before the table is hashed by both.
+fn edk2_difference(image: &Image<'_>) -> Option<&'static str> {
+    // edk2 looks for the PE header at offset 0, not at e_lfanew, when the DOS magic is missing.
+    if !image.bytes().starts_with(b"MZ") {
+        return Some("the file does not start with MZ");
+    }
+    if certificate_entry_cut_off(image) {
+        return Some(
+            "SizeOfOptionalHeader leaves no room for the certificate directory entry that NumberOfRvaAndSizes declares",
+        );
+    }
+    let mut raw: Vec<_> = image
+        .sections()
+        .sections()
+        .iter()
+        .filter(|s| s.has_raw_data())
+        .map(pekit::section::Section::raw_range)
+        .collect();
+    raw.sort_by_key(|r| r.start);
+    let mut end = u64::from(image.headers().size_of_headers());
+    for r in raw {
+        if r.start < end {
+            return Some("section raw data overlaps the headers or another section");
+        }
+        if r.start > end {
+            return Some(
+                "there is a gap between the headers and the first section, or between sections",
+            );
+        }
+        end = r.end;
+    }
+    let at_end = image
+        .certificates()
+        .is_some_and(|t| t.is_at_end_of(image.bytes().len()));
+    if declares_certificates(image) && !at_end {
+        return Some("the certificate directory has a size but no readable table ends the file");
+    }
+    None
 }
 
 /// Whether the headers declare a certificate table at all. pekit reports no table for a declared one that runs past the
 /// end of the file or overlaps the headers or a section, and such an image is not known to be unsigned.
 fn declares_certificates(image: &Image<'_>) -> bool {
-    image
-        .headers()
-        .certificate_directory()
-        .is_some_and(|d| d.size != 0)
+    certificate_entry_cut_off(image)
+        || image
+            .headers()
+            .certificate_directory()
+            .is_some_and(|d| d.size != 0)
 }
 
 /// Every entry equal to `digest` of `alg`: the first `LIST_CAP` described, the rest counted.
@@ -439,6 +509,8 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
         None => None,
     };
 
+    let layout = image.as_ref().and_then(edk2_difference);
+
     // Step 1: the digest.
     let (alg, digest): (HashAlg, Vec<u8>) = if let Some(img) = &image {
         let d = sha256_of_image(img)?;
@@ -452,6 +524,11 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
                 hex(&d)
             ),
         );
+        if let Some(why) = layout {
+            r.caveats.push(format!(
+                "edk2 may compute another digest for this image than the one looked up: {why}"
+            ));
+        }
         (HashAlg::Sha256, d.to_vec())
     } else {
         let d = parse_hex(args.digest.as_deref().unwrap_or_default())
@@ -483,8 +560,8 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
                     "image.signatures",
                     "UEFI 2.11 32.2.4.1 (certificate table, data directory entry 5)",
                     "unreadable",
-                    "a certificate table is declared but lies outside the file, over the headers or a section, or does not \
-                     walk as certificate entries"
+                    "a certificate table is declared but its directory entry is past SizeOfOptionalHeader, or it lies outside \
+                     the file, over the headers or a section, or does not walk as certificate entries"
                         .into(),
                 );
                 r.caveats.push(
@@ -567,13 +644,25 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
         let (n, text) = matches(d, alg, &digest);
         let unanswered = if digest_unreliable {
             Some(
-                "the declared certificate table cannot be read, so the image's Authenticode digest is not known",
+                "the declared certificate table cannot be read, so the image's Authenticode digest is not known"
+                    .to_string(),
             )
+        } else if let Some(why) = layout {
+            Some(format!(
+                "edk2 may hash other bytes of this image than were hashed here ({why})"
+            ))
         } else if d.hashes.len() + d.x509 + d.x509_sha + d.other + d.bad_size == 0 {
-            Some("the dbx file holds no entries, which is not taken as a dbx that revokes nothing")
+            Some(
+                "the dbx file holds no entries, which is not taken as a dbx that revokes nothing"
+                    .to_string(),
+            )
         } else {
-            None
+            uncompared(d, alg)
         };
+        if let Some(why) = &unanswered {
+            dbx_unanswered = true;
+            r.incomplete.push(format!("dbx: {why}"));
+        }
         if n > 0 {
             forbidden = true;
             r.step(
@@ -583,14 +672,7 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
                 format!("{n} matching dbx entries: {text}{alg_note}"),
             );
         } else if let Some(why) = unanswered {
-            dbx_unanswered = true;
-            r.step(
-                "dbx.hash",
-                "UEFI 2.11 32.5.3.3 A",
-                "not-evaluated",
-                why.into(),
-            );
-            r.incomplete.push(format!("dbx: {why}"));
+            r.step("dbx.hash", "UEFI 2.11 32.5.3.3 A", "not-evaluated", why);
         } else {
             r.step(
                 "dbx.hash",
@@ -657,12 +739,17 @@ pub fn run(args: &Args) -> Result<(String, u8), String> {
                 "the digest is in db and in dbx; dbx wins".into(),
             );
         }
+    } else if allowed && layout.is_some() {
+        r.caveats.push(
+            "the digest is in db, but firmware may compute another one, so it is not reported allowed"
+                .into(),
+        );
     } else if allowed && dbx_unanswered {
         r.caveats.push(
             "the digest is in db, but it was not checked against dbx, so it is not reported allowed"
                 .into(),
         );
-    } else if allowed && unchecked_dbx(dbx.as_ref(), image.as_ref(), alg) {
+    } else if allowed && unchecked_certificates(dbx.as_ref(), image.as_ref()) {
         r.caveats.push(
             "the digest is in db, but dbx holds entries that were not checked and could forbid the image, so it is not reported allowed"
                 .into(),

@@ -616,3 +616,185 @@ fn a_plus_sign_is_not_a_hex_digit() {
     assert_eq!(code, 2);
     assert!(err.contains("not hexadecimal"), "{err}");
 }
+
+/// The SHA-256 the tool reports for `img`.
+fn digest_of(img: &str) -> [u8; 32] {
+    let (_, out, _) = run(&["--image", img]);
+    let text = out
+        .split("SHA-256 ")
+        .nth(1)
+        .and_then(|s| s.get(..64))
+        .unwrap_or_else(|| panic!("no digest in {out}"));
+    let bytes: Vec<u8> = (0..32)
+        .map(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap())
+        .collect();
+    bytes.try_into().unwrap()
+}
+
+fn put(v: &mut [u8], at: usize, value: u32) {
+    v[at..at + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+/// `SizeOfRawData` and `PointerToRawData` of section `i`.
+fn set_raw(v: &mut [u8], i: usize, size: u32, pointer: u32) {
+    put(v, SECTION_TABLE + 40 * i + 16, size);
+    put(v, SECTION_TABLE + 40 * i + 20, pointer);
+}
+
+#[test]
+fn a_layout_edk2_hashes_differently_is_never_a_clean_answer() {
+    let two = || with_sections(&[(b".text", NEW, 0), (b".data", OLD, 0)]);
+    let mut overlap = two();
+    set_raw(&mut overlap, 0, 0x400, 0x200);
+    let mut in_headers = two();
+    set_raw(&mut in_headers, 0, 0x300, 0x100);
+    let mut gap = two();
+    gap[E_LFANEW + 6] = 1;
+    set_raw(&mut gap, 0, 0x200, 0x400);
+    let mut between = with_sections(&[(b".a", NEW, 0), (b".b", OLD, 0), (b".c", OLD, 0)]);
+    set_raw(&mut between, 1, 0, 0);
+    let mut after_table = image(GRUB, true);
+    after_table.extend_from_slice(b"APPENDED");
+    let mut no_mz = image(GRUB, false);
+    no_mz[0] = b'X';
+    // Room for four directories only, with NumberOfRvaAndSizes still 16.
+    let mut cut_off = image(GRUB, false);
+    let header = cut_off[SECTION_TABLE..SECTION_TABLE + 40].to_vec();
+    cut_off[OPT + 144..OPT + 184].copy_from_slice(&header);
+    cut_off[E_LFANEW + 20] = 144;
+
+    let unrelated = file(
+        "layout.dbx",
+        &list(SignatureType::Sha256, &sha256_entry(&[0x77; 32])),
+    );
+    for (name, bytes) in [
+        ("overlap", overlap),
+        ("in-headers", in_headers),
+        ("gap", gap),
+        ("between", between),
+        ("after-table", after_table),
+        ("no-mz", no_mz),
+        ("cut-off", cut_off),
+    ] {
+        let img = file(&format!("l-{name}.efi"), &bytes);
+        let own = file(
+            &format!("l-{name}.own"),
+            &list(SignatureType::Sha256, &sha256_entry(&digest_of(&img))),
+        );
+        let (code, out, _) = run(&["--image", &img, "--db", &own, "--dbx", &unrelated]);
+        assert_eq!(code, 2, "{name}: {out}");
+        assert!(
+            out.contains("incomplete: dbx: ")
+                && out.contains("dbx.hash [not-evaluated]")
+                && !out.contains("allowed-by-db-hash"),
+            "{name}: {out}"
+        );
+        let (_, out, _) = run(&["--image", &img, "--db", &own]);
+        assert!(
+            out.contains("edk2 may compute another digest") && !out.contains("allowed-by-db-hash"),
+            "{name}: {out}"
+        );
+        let (code, out, _) = run(&["--image", &img, "--dbx", &own]);
+        assert_eq!(code, 3, "{name}: {out}");
+        if name == "cut-off" {
+            let (_, out, _) = run(&["--image", &img]);
+            assert!(
+                out.contains("no room for the certificate directory entry")
+                    && out.contains("image.signatures [unreadable]"),
+                "{out}"
+            );
+        }
+    }
+}
+
+#[test]
+fn ordinary_layouts_stay_clean() {
+    let two = || with_sections(&[(b".text", NEW, 0), (b".data", OLD, 0)]);
+    let mut reversed = two();
+    set_raw(&mut reversed, 0, 0x200, 0x400);
+    set_raw(&mut reversed, 1, 0x200, 0x200);
+    // A section without raw data between two others, wherever its pointer says.
+    let mut bss = with_sections(&[(b".a", NEW, 0), (b".bss", b"", 0), (b".c", OLD, 0)]);
+    bss.truncate(HEADERS + 0x400);
+    set_raw(&mut bss, 1, 0, 0x123);
+    set_raw(&mut bss, 2, 0x200, 0x400);
+    let mut trailing = image(GRUB, false);
+    trailing.extend_from_slice(b"overlay, hashed by both");
+    // Alignment padding between the last section and the table, as a signer writes it.
+    let mut padded = image(GRUB, true);
+    let table = padded.split_off(padded.len() - 16);
+    padded.extend_from_slice(&[0; 8]);
+    let at = u32::try_from(padded.len()).unwrap();
+    put(&mut padded, CERT_ENTRY, at);
+    padded.extend_from_slice(&table);
+
+    let unrelated = file(
+        "plain.dbx",
+        &list(SignatureType::Sha256, &sha256_entry(&[0x77; 32])),
+    );
+    for (name, bytes) in [
+        ("unsigned", image(GRUB, false)),
+        ("signed", image(GRUB, true)),
+        ("two", two()),
+        ("reversed", reversed),
+        ("bss", bss),
+        ("trailing", trailing),
+        ("padded", padded),
+    ] {
+        let img = file(&format!("o-{name}.efi"), &bytes);
+        let own = file(
+            &format!("o-{name}.own"),
+            &list(SignatureType::Sha256, &sha256_entry(&digest_of(&img))),
+        );
+        let (code, out, _) = run(&["--image", &img, "--db", &own, "--dbx", &unrelated]);
+        assert_eq!(code, 0, "{name}: {out}");
+        assert!(
+            out.contains("allowed-by-db-hash") && !out.contains("edk2 may"),
+            "{name}: {out}"
+        );
+    }
+}
+
+#[test]
+fn a_dbx_entry_that_was_not_compared_is_not_a_clean_answer() {
+    let img = file("u.efi", &image(GRUB, false));
+    let digest = digest_of(&img);
+    let sha256 = list(SignatureType::Sha256, &sha256_entry(&[0x77; 32]));
+    let sha1 = list(SignatureType::Sha1, &[([1; 16], vec![9; 20])]);
+    let sha384 = list(SignatureType::Sha384, &[([1; 16], vec![9; 48])]);
+    let mut unknown = list(SignatureType::Sha256, &sha256_entry(&digest));
+    unknown[..16].fill(0x11);
+    for (name, dbx) in [("sha1", sha1), ("sha384", sha384), ("unknown", unknown)] {
+        for (mixed, bytes) in [(false, dbx.clone()), (true, [sha256.clone(), dbx].concat())] {
+            let dbx = file(&format!("n-{name}-{mixed}.dbx"), &bytes);
+            let (code, out, err) = run(&["--image", &img, "--dbx", &dbx]);
+            assert_eq!(code, 2, "{name} {mixed}: {out}{err}");
+            assert!(out.contains("were not compared"), "{name}: {out}{err}");
+        }
+    }
+    // A wrong-sized hash entry never gets that far: efikit refuses the list, which is an input error.
+    let wrong_size = list(SignatureType::Sha256, &[([1; 16], vec![9; 20])]);
+    let wrong_size = file("n-wrong-size.dbx", &wrong_size);
+    let (code, _, err) = run(&["--image", &img, "--dbx", &wrong_size]);
+    assert_eq!(code, 2, "{err}");
+    let only256 = file("n-only256.dbx", &sha256);
+    let (code, out, _) = run(&["--digest", &"11".repeat(20), "--dbx", &only256]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("were not compared"), "{out}");
+    // A hit still counts beside entries that were not compared.
+    let both = [
+        list(SignatureType::Sha256, &sha256_entry(&digest)),
+        list(SignatureType::Sha1, &[([1; 16], vec![9; 20])]),
+    ]
+    .concat();
+    let both = file("n-hit.dbx", &both);
+    let (code, out, _) = run(&["--image", &img, "--dbx", &both]);
+    assert_eq!(code, 3, "{out}");
+    // Certificate entries alone are still reported and leave the status 0.
+    let x509 = file(
+        "n-x509.dbx",
+        &list(SignatureType::X509, &[([1; 16], vec![0x30, 0])]),
+    );
+    let (code, out, _) = run(&["--image", &img, "--dbx", &x509]);
+    assert_eq!(code, 0, "{out}");
+}

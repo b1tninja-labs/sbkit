@@ -43,7 +43,8 @@ pub struct Seam<'a> {
 /// What is known about the image's `.sbat` section.
 #[derive(Clone, Copy, Debug)]
 pub enum SbatSection<'a> {
-    /// The image has no `.sbat` section.
+    /// The image has no `.sbat` section, or one of zero size, which shim treats the same (`pe.c` `verify_sbat_section`).
+    /// Do not pass a zero-size section as empty `Rows`: that compares nothing and passes.
     Missing,
     /// There is a section but it could not be parsed (an error of [`sbat::parse_image`]). Always refused. sbkit
     /// refuses text that is not UTF-8, which is stricter than the parsing rule it follows.

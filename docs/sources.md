@@ -207,3 +207,15 @@ was read directly; msdocs likewise). Results that change or add to what the rows
 (including `authenticode-pe` and `pe-format`, which resolves collection 6) and `tianocore` (documents only, no edk2
 source). No imported source describes edk2's image verification, holds shim or `secureboot_objects`, or lists
 Microsoft's Secure Boot authorities, so the rows that need those stay open.
+- **edk2 image digest (2026-12-29, `sbkit-cli` `check`):** `primarysource` now serves edk2's verification source (the
+  "no edk2 source" notes above are superseded for this file):
+  `secureboot:edk2-secboot/SecurityPkg/Library/DxeImageVerificationLib/DxeImageVerificationLib.c@556dcfb466e9`
+  (edk2-stable202611, BSD-2-Clause-Patent), read for `HashPeImage`, `DxeImageVerificationHandler` and `mHash`.
+  `HashPeImage` hashes the headers without `CheckSum` and, when `NumberOfRvaAndSizes` exceeds 4 (`SizeOfOptionalHeader`
+  is not consulted for this), without directory entry 4; then the full `SizeOfRawData` of every section that has any, in
+  ascending `PointerToRawData`; then, if the file is longer than `SizeOfHeaders` plus those sizes, from that offset for
+  file size minus that offset minus the entry's Size bytes, failing when that is negative. The handler takes an image with
+  no entry or Size 0 as unsigned and checks its digest under each hash the build provides (SHA-1 unless deprecated
+  interfaces are disabled, SHA-256, SHA-384, SHA-512; the SHA-224 slot is empty) against `dbx` before `db`. It reads the
+  PE header at offset 0 when the DOS magic is missing. `sbkit-cli` does not compute this digest: it compares the layout
+  and leaves `dbx` unanswered where the streams can differ. The library (`src/`) is unaffected: it takes digests.

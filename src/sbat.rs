@@ -110,6 +110,9 @@ fn rows(data: &[u8], max: usize) -> Result<Vec<Vec<&str>>, Error> {
 
 /// Parse the bytes of an image's `.sbat` section.
 ///
+/// A zero-size section is not a section without rows: shim treats it as missing, so report it as missing to the caller's
+/// loader rule instead of parsing it.
+///
 /// # Errors
 ///
 /// [`Error`] when a row has fewer than six columns, a column is empty, the text is not UTF-8, or it has more than [`MAX_ROWS`] rows.

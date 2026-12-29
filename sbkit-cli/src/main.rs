@@ -6,6 +6,10 @@
 //! sbkit-cli sbat <sbat-section-file> <sbatlevel-file>     is the image revoked by the level?
 //! ```
 //!
+//! `check --image` computes only the SHA-256 of pekit's Authenticode ranges. With `--dbx` it answers 2, unless it finds
+//! a match (3), when edk2 would hash other bytes of the image or `dbx` holds hash or unknown-type entries that were not
+//! compared. Certificate entries do not make it 2.
+//!
 //! `dbx` and `sbat` print one line on stdout, or on stderr when the answer is 2. Exit status: 0 not revoked, 3 revoked,
 //! 2 usage or input error, or the question could not be fully checked. `dbx` takes the raw data of the variable (an
 //! `EFI_SIGNATURE_LIST` sequence, not an authenticated-variable file); the digest algorithm is chosen by the hex length
