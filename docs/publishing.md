@@ -20,7 +20,7 @@ image or workflow may ship, and a test that needs a real dump reads it from `SBK
 
 ## Published so far
 
-0.1.0 on 2026-12-05, 0.2.0 on 2026-12-21, 0.2.1 on 2026-12-25 and 0.3.0 on 2026-12-29, both of the crates there were then
+0.1.0 on 2026-12-05, 0.2.0 on 2026-12-21, 0.2.1 on 2026-12-25 and 0.3.0 on 2026-12-29, both of the crates there were then; 0.4.0 on 2026-12-29, `sbkit` only
 (`sbkit` and `sbkit-cli`). None was released by a `v*` tag. From the next release the command ships in `sbkit` behind the
 `cli` feature; `sbkit-cli` gets no further releases (last 0.3.0).
 

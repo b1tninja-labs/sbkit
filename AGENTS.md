@@ -57,7 +57,7 @@ reason is the row id. Fill a stub in, never delete it.
 
 `src/hash.rs` (digest lookups, dbx wins), `src/sbat.rs` (SBAT), `src/mode.rs`, `src/ieit.rs`, `src/seam.rs` (traits the caller implements), `src/types.rs`, `src/model.rs`, `src/authorize.rs`, `src/revocation.rs`,
 `src/verdict.rs`, `src/evaluate.rs` and `src/ms.rs` are built. Published: 0.1.0 (`hash` and `sbat` only), 0.2.0, 0.2.1 and
-0.3.0. The command `sbkit-cli` is `src/bin/sbkit-cli/`, built by the `cli` feature, with its tests in `tests/cli.rs` and
+0.3.0 and 0.4.0. The command `sbkit-cli` is `src/bin/sbkit-cli/`, built by the `cli` feature, with its tests in `tests/cli.rs` and
 `tests/cli_check.rs`; it depends on `efikit` and `pekit` (optional, by path) and on no third-party crate (hand-rolled
 arguments and SHA-256). `ROADMAP.md` "Command line" says what it does, does not do and what is left. Publishing follows
 `docs/publishing.md` and is done only on the owner's word; never push a `v*` tag. `cargo package --list` is the check for
