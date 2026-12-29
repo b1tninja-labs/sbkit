@@ -3,6 +3,8 @@
 //! UEFI 2.11 32.4.1.1 and seen in a Windows `dbxupdate.bin`), with the entries as patterns. It is parsed by `efikit`,
 //! so the test also exercises the seam to it. No real dbx was available (ROADMAP.md, `sb.real.dbx`).
 
+#![cfg(feature = "cli")]
+
 use std::path::PathBuf;
 use std::process::Command;
 

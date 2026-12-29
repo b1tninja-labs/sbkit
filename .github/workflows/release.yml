@@ -1,8 +1,9 @@
 name: release
 # Publishes to crates.io with Trusted Publishing (OIDC): no API token is stored in this repository.
 # It runs only when a version tag is pushed, and only after the same checks as `ci` pass.
-# See docs/publishing.md for the one-time setup on crates.io and GitHub. Until `publish = false` is removed from
-# Cargo.toml, the last step refuses to publish, which is the intended safety.
+# See docs/publishing.md for the one-time setup on crates.io and GitHub.
+# Every job checks out efikit and pekit beside this repository: cargo reads the manifests of optional path
+# dependencies even with the `cli` feature off. Keep the commits the same as in ci.yml.
 on:
   push:
     tags: ['v*']
@@ -11,8 +12,23 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sbkit
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: sbkit
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: b1tninja-labs/efikit
+          ref: 299aee97f749e90a42de32e44cda344a9d405c7d # 0.2.0
+          path: efikit
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: b1tninja-labs/pekit
+          ref: c2746d47a19fce14e5ff681af1a29758266f6db7 # 0.2.1
+          path: pekit
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: stable
@@ -22,16 +38,38 @@ jobs:
           version="$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -n 1)"
           test "refs/tags/v${version}" = "${GITHUB_REF}"
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
-      - run: cargo doc --no-deps
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo clippy --locked --all-targets --features cli -- -D warnings
+      - run: cargo test --locked
+      - run: cargo test --locked --features cli
+      - run: cargo doc --locked --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - run: cargo doc --locked --no-deps --features cli
         env:
           RUSTDOCFLAGS: -D warnings
       - run: cargo package --list
+      # `cargo publish` builds default features only; this builds the command against the published efikit and pekit.
+      - run: cargo package --features cli
   msrv:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sbkit
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: sbkit
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: b1tninja-labs/efikit
+          ref: 299aee97f749e90a42de32e44cda344a9d405c7d # 0.2.0
+          path: efikit
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: b1tninja-labs/pekit
+          ref: c2746d47a19fce14e5ff681af1a29758266f6db7 # 0.2.1
+          path: pekit
       - name: Read the MSRV from Cargo.toml
         id: msrv
         run: |
@@ -42,17 +80,35 @@ jobs:
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
       # The + is needed because rust-toolchain.toml would otherwise select stable.
-      - run: cargo "+${MSRV}" test
+      - run: cargo "+${MSRV}" test --locked
+        env:
+          MSRV: ${{ steps.msrv.outputs.version }}
+      - run: cargo "+${MSRV}" test --locked --features cli
         env:
           MSRV: ${{ steps.msrv.outputs.version }}
   publish:
     needs: [verify, msrv]
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sbkit
     environment: release
     permissions:
       id-token: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: sbkit
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: b1tninja-labs/efikit
+          ref: 299aee97f749e90a42de32e44cda344a9d405c7d # 0.2.0
+          path: efikit
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: b1tninja-labs/pekit
+          ref: c2746d47a19fce14e5ff681af1a29758266f6db7 # 0.2.1
+          path: pekit
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: stable

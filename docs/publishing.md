@@ -13,29 +13,38 @@ Trusted Publishing facts are as rdpkit's note records them from <https://crates.
 
 `Cargo.toml` has an `include` allow-list (the pattern of vhdkit's `Cargo.toml`): `src/**`, `tests/**`, `README.md`,
 `CHANGELOG.md`, `LICENSE`, `PLAN.md`, `ROADMAP.md`, `docs/layout.md`, `docs/msrv.md`, `docs/sources.md`,
-`docs/publishing.md` and the toolchain and lint configuration. `sbkit-cli/` is a separate package with its own list.
-Run `cargo package --list` in both directories before every release: no binary, signature database dump, capture, signed
+`docs/publishing.md` and the toolchain and lint configuration. `src/**` includes the command (`src/bin/sbkit-cli/`); cargo
+adds `Cargo.lock` and its own manifest files.
+Run `cargo package --list` before every release: no binary, signature database dump, capture, signed
 image or workflow may ship, and a test that needs a real dump reads it from `SBKIT_REAL_DIR`.
 
 ## Published so far
 
-0.1.0 on 2026-12-05, 0.2.0 on 2026-12-21, 0.2.1 on 2026-12-25 and 0.3.0 on 2026-12-29, both crates. None was released by a `v*` tag.
+0.1.0 on 2026-12-05, 0.2.0 on 2026-12-21, 0.2.1 on 2026-12-25 and 0.3.0 on 2026-12-29, both of the crates there were then
+(`sbkit` and `sbkit-cli`). None was released by a `v*` tag. From the next release the command ships in `sbkit` behind the
+`cli` feature; `sbkit-cli` gets no further releases (last 0.3.0).
 
 ## Dependencies and the order
 
-- `sbkit` (the library) has no dependency.
-- `sbkit-cli` depends on `sbkit`, `efikit` and `pekit`, each by path with a `version` beside it, which is what
-  `cargo publish` uses. Publish a new `efikit` or `pekit` first, then `sbkit`, then `sbkit-cli`.
-- `ci.yml` checks the CLI with `efikit` and `pekit` checked out beside the repository, pinned to their 0.2.0 commits; `release.yml` covers the library only.
+- The library has no dependency.
+- The `cli` feature depends on `efikit` and `pekit`, optional, each by path with a `version` beside it, which is what
+  `cargo publish` uses. Publish a new `efikit` or `pekit` first, then `sbkit`.
+- Cargo reads the manifest of an optional path dependency even with its feature off, so every build of the repository,
+  `ci.yml` and every job of `release.yml` included, needs `efikit` and `pekit` checked out beside it. A build from
+  crates.io does not.
+- `Cargo.lock` records the sibling versions that the commits pinned in `ci.yml` and `release.yml` have (`efikit` 0.2.0,
+  `pekit` 0.2.1), and CI builds with `--locked`. A local sibling with another version makes cargo rewrite the lock: do not
+  commit that unless the pins move with it, and pin only a commit whose version is published.
+- `cargo publish` builds default features only. `release.yml` also runs `cargo package --features cli`, which builds the
+  command against the published `efikit` and `pekit`.
 
 ## A release
 
-Bump `version` in `Cargo.toml`, `sbkit-cli/Cargo.toml` (and its `sbkit` requirement), both lock files and
-`CHANGELOG.md`, commit, tag `v<version>` and push the tag. `.github/workflows/release.yml`
-checks that the tag equals the crate version, runs fmt, clippy, test, doc and `cargo package --list`, waits for the
-`release` environment, takes a short-lived token from `rust-lang/crates-io-auth-action` and runs `cargo publish`. A
-published version can only be yanked, so the environment approval is the gate. The workflow publishes the library only;
-`sbkit-cli` is published by hand after it.
+Bump `version` in `Cargo.toml`, `Cargo.lock` and `CHANGELOG.md`, commit, tag `v<version>` and push the tag.
+`.github/workflows/release.yml` checks that the tag equals the crate version, runs fmt, then clippy, test and doc with and
+without `--features cli`, `cargo package --list` and `cargo package --features cli`, waits for the `release` environment,
+takes a short-lived token from `rust-lang/crates-io-auth-action` and runs `cargo publish`. A published version can only be
+yanked, so the environment approval is the gate.
 
 ## Pinned actions
 

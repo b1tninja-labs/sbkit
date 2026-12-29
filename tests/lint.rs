@@ -16,6 +16,15 @@ const FORBIDDEN: [&str; 8] = [
     "unsafe",
 ];
 
+/// `src/bin/` holds the `sbkit-cli` command (feature `cli`), which reads files and is not the core.
+fn library_files() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    rust_files(&src_dir(), &mut out);
+    let bin = src_dir().join("bin");
+    out.retain(|f| !f.starts_with(&bin));
+    out
+}
+
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in fs::read_dir(dir).unwrap() {
         let p = e.unwrap().path();
@@ -105,8 +114,7 @@ fn src_dir() -> PathBuf {
 
 #[test]
 fn core_has_no_io_and_no_unsafe() {
-    let mut files = Vec::new();
-    rust_files(&src_dir(), &mut files);
+    let files = library_files();
     assert!(files.len() >= 4, "found {files:?}");
     for f in &files {
         let code = code_only(&fs::read_to_string(f).unwrap());

@@ -17,7 +17,9 @@ behaviour, and says where firmware differs when a source records it.
   Authenticode digest and extracts the signature blob and never verifies PKCS #7. This crate is where those meet.
 - Certificate-chain and PKCS #7 verification belong to the workspace's `signeddata`, `x509kit` and `pkix`. Whether
   `sbkit` depends on them (as Rust crates or through a thin trait it defines and the caller implements) is an owner
-  decision, listed below; the default is the trait, so this crate keeps no third-party or sibling dependency.
+  decision, listed below; the default is the trait, so the library keeps no third-party or sibling dependency.
+- A command line is a `cli` feature of this crate (`src/bin/sbkit-cli/`), off by default. It alone reads files, and it
+  alone enables the optional `efikit` and `pekit` dependencies.
 
 ## Name (checked 2026-12-04)
 

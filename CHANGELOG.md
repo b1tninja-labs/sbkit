@@ -2,6 +2,7 @@
 
 ## Unreleased (not published)
 
+- **Breaking:** the command line is now the `cli` feature of `sbkit`: install it with `cargo install sbkit --features cli` (the binary is still `sbkit-cli`). The `sbkit-cli` crate gets no further releases; its last is 0.3.0. The library's default features stay empty, with no dependency.
 - **Fix, `sbkit-cli` 0.3.0 and earlier:** `check --dbx` exits 2 instead of passing when the firmware could hash other bytes of the image than were hashed (overlapping or non-contiguous sections, data after the certificate table, a certificate entry cut off by `SizeOfOptionalHeader`, no `MZ`); such an image is never reported `allowed-by-db-hash`.
 - **Fix, `sbkit-cli` 0.3.0 and earlier:** `check --dbx` exits 2 instead of 0 when `dbx` holds hash entries of another algorithm or lists of unknown type that were not compared.
 - Documented: a zero-size `.sbat` section is a missing one, not empty rows.

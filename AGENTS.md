@@ -11,12 +11,20 @@ Run these from this directory; all four must pass before a change is done.
     cargo test
     cargo doc --no-deps
 
+Run clippy, test and doc again with `--features cli` (the `sbkit-cli` command), and `cargo +1.85 test` both ways for the
+MSRV. `../efikit` and `../pekit` must be checked out even with the feature off, because cargo reads their manifests.
+`Cargo.lock` records the versions CI's pinned commits have; a newer sibling working copy rewrites it, so do not commit
+that by accident (`docs/publishing.md`).
+
 ## Invariants
 
 - `unsafe` is forbidden by the lint table in `Cargo.toml`; do not relax it to make something compile.
 - Never run `cargo fmt` or `cargo clippy --fix` outside this directory.
 - Do not raise `rust-version` without updating `clippy.toml`, `docs/msrv.md` and CI together.
 - Do not add a dependency without saying why in the commit message.
+- The library has no dependency and is `no_std`: default features stay empty (`cargo tree -e normal` shows `sbkit`
+  alone). The command line is the `cli` feature of this crate, not a separate crate; only `src/bin/` may use `std` I/O or
+  the optional `efikit` and `pekit`.
 - Write scratch output outside the repository; `git add -A` will commit it.
 - A test that cannot fail is not a test: break the code once, watch it fail, revert.
 - Commit messages carry no AI attribution trailer.
@@ -48,8 +56,9 @@ reason is the row id. Fill a stub in, never delete it.
 ## The first slice and the CLI
 
 `src/hash.rs` (digest lookups, dbx wins), `src/sbat.rs` (SBAT), `src/mode.rs`, `src/ieit.rs`, `src/seam.rs` (traits the caller implements), `src/types.rs`, `src/model.rs`, `src/authorize.rs`, `src/revocation.rs`,
-`src/verdict.rs`, `src/evaluate.rs` and `src/ms.rs` are built. Published: 0.1.0 (`hash` and `sbat` only), 0.2.0, 0.2.1 and 0.3.0. `sbkit-cli/` is a separate
-crate with its own `Cargo.lock`; it depends on `efikit` and `pekit` by path, which the library does not, and has no
-third-party dependency (hand-rolled arguments and SHA-256). `ROADMAP.md` "Command line" says what it does, does not do
-and what is left. Publishing follows `docs/publishing.md` and is done only on the owner's word; never push a `v*` tag.
-Run the four gates in both directories. `cargo package --list` is the check for what would ship; the CLI crate is not part of the library package.
+`src/verdict.rs`, `src/evaluate.rs` and `src/ms.rs` are built. Published: 0.1.0 (`hash` and `sbat` only), 0.2.0, 0.2.1 and
+0.3.0. The command `sbkit-cli` is `src/bin/sbkit-cli/`, built by the `cli` feature, with its tests in `tests/cli.rs` and
+`tests/cli_check.rs`; it depends on `efikit` and `pekit` (optional, by path) and on no third-party crate (hand-rolled
+arguments and SHA-256). `ROADMAP.md` "Command line" says what it does, does not do and what is left. Publishing follows
+`docs/publishing.md` and is done only on the owner's word; never push a `v*` tag. `cargo package --list` is the check for
+what would ship.

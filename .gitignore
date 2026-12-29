@@ -1,5 +1,4 @@
 /target
 *.log
 *.out
-/sbkit-cli/target
 /.claude/

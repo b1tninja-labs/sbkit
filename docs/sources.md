@@ -218,4 +218,4 @@ Microsoft's Secure Boot authorities, so the rows that need those stay open.
   no entry or Size 0 as unsigned and checks its digest under each hash the build provides (SHA-1 unless deprecated
   interfaces are disabled, SHA-256, SHA-384, SHA-512; the SHA-224 slot is empty) against `dbx` before `db`. It reads the
   PE header at offset 0 when the DOS magic is missing. `sbkit-cli` does not compute this digest: it compares the layout
-  and leaves `dbx` unanswered where the streams can differ. The library (`src/`) is unaffected: it takes digests.
+  and leaves `dbx` unanswered where the streams can differ. The library is unaffected: it takes digests.

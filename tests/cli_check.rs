@@ -5,6 +5,8 @@
 //! implementation (the range selection itself is pekit's, tested there against real signed binaries). No real db, dbx or
 //! signed binary is used (ROADMAP.md `sb.real.*`).
 
+#![cfg(feature = "cli")]
+
 use std::path::PathBuf;
 use std::process::Command;
 
