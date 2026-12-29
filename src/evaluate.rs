@@ -214,10 +214,8 @@ pub fn evaluate(input: &Input<'_>, seam: &Seam<'_>) -> Report {
     }
 
     // Only when something else authorises does UEFI's silence about a bad signature among several matter.
-    if let Some(index) = s.bad_signature
-        && input.image.signatures.len() > 1
-        && s.authorised
-    {
+    let among_several = input.image.signatures.len() > 1 && s.authorised;
+    if let Some(index) = s.bad_signature.filter(|_| among_several) {
         s.trace.push(Step {
             signature: Some(index),
             ..Step::firmware(

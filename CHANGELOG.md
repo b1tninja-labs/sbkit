@@ -2,6 +2,7 @@
 
 ## 0.3.0 - 2026-12-29
 
+- **Fix, `sbkit` 0.2.1:** the crate did not compile on its declared minimum Rust version, 1.85.
 - **Fix:** `evaluate` stopped at a verifier that lacks one image digest algorithm. It now tries the remaining digests, so a `dbx` certificate revocation or a `db` match on a signature over a later digest is no longer missed; the trace records the gap.
 - **Fix, `sbkit-cli` 0.2.1 and earlier:** `check` reads `.sbat` as shim does (exact 8-byte name, `SizeOfRawData` and `VirtualSize` rule, no relocations) and refuses a second `.sbat` section.
 - **Fix, `sbkit-cli`:** with `--dbx`, an image whose declared certificate table cannot be read is no longer reported as not matching `dbx`.
