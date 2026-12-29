@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (not published)
+## 0.3.0 - 2026-12-29
 
 - **Fix:** `evaluate` stopped at a verifier that lacks one image digest algorithm. It now tries the remaining digests, so a `dbx` certificate revocation or a `db` match on a signature over a later digest is no longer missed; the trace records the gap.
 - **Fix, `sbkit-cli` 0.2.1 and earlier:** `check` reads `.sbat` as shim does (exact 8-byte name, `SizeOfRawData` and `VirtualSize` rule, no relocations) and refuses a second `.sbat` section.

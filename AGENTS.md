@@ -48,7 +48,7 @@ reason is the row id. Fill a stub in, never delete it.
 ## The first slice and the CLI
 
 `src/hash.rs` (digest lookups, dbx wins), `src/sbat.rs` (SBAT), `src/mode.rs`, `src/ieit.rs`, `src/seam.rs` (traits the caller implements), `src/types.rs`, `src/model.rs`, `src/authorize.rs`, `src/revocation.rs`,
-`src/verdict.rs`, `src/evaluate.rs` and `src/ms.rs` are built. Published: 0.1.0 (`hash` and `sbat` only), 0.2.0 and 0.2.1. `sbkit-cli/` is a separate
+`src/verdict.rs`, `src/evaluate.rs` and `src/ms.rs` are built. Published: 0.1.0 (`hash` and `sbat` only), 0.2.0, 0.2.1 and 0.3.0. `sbkit-cli/` is a separate
 crate with its own `Cargo.lock`; it depends on `efikit` and `pekit` by path, which the library does not, and has no
 third-party dependency (hand-rolled arguments and SHA-256). `ROADMAP.md` "Command line" says what it does, does not do
 and what is left. Publishing follows `docs/publishing.md` and is done only on the owner's word; never push a `v*` tag.
