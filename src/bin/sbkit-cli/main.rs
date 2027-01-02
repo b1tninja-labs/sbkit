@@ -54,7 +54,7 @@ fn alg_of(kind: SignatureType) -> Option<HashAlg> {
 }
 
 fn dbx(path: &str, digest_hex: &str) -> Result<u8, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let bytes = check::read_capped(path, check::MAX_DB)?;
     let digest = check::parse_hex(digest_hex).ok_or("digest is not hexadecimal")?;
     let alg = alg_for(digest.len()).ok_or("digest length is not 20, 28, 32, 48 or 64 bytes")?;
     let mut entries = Vec::new();
@@ -96,8 +96,8 @@ fn dbx(path: &str, digest_hex: &str) -> Result<u8, String> {
 }
 
 fn sbat(section: &str, level: &str) -> Result<u8, String> {
-    let section = std::fs::read(section).map_err(|e| format!("{section}: {e}"))?;
-    let level = std::fs::read(level).map_err(|e| format!("{level}: {e}"))?;
+    let section = check::read_capped(section, check::MAX_TEXT)?;
+    let level = check::read_capped(level, check::MAX_TEXT)?;
     let image = parse_image(&section).map_err(|e| format!("section: {e:?}"))?;
     let level = parse_level(&level).map_err(|e| format!("level: {e:?}"))?;
     if level.is_empty() {

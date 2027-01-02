@@ -167,3 +167,32 @@ fn sbat_with_no_rows_is_exit_2() {
     assert_eq!(run(&["sbat", r, e]), (2, String::new()));
     assert_eq!(run(&["sbat", r, l]).0, 0);
 }
+
+#[test]
+fn dbx_and_sbat_refuse_files_over_the_caps() {
+    let level = temp("capped-level.csv");
+    std::fs::write(&level, "sbat,1,2026102600\nshim,4\n").unwrap();
+    let section = temp("capped-section.csv");
+    let mut bytes = b"sbat,1,a,b,c,d\nshim,4,a,b,c,d\n".to_vec();
+    bytes.resize((1 << 20) + 1, 0);
+    std::fs::write(&section, &bytes).unwrap();
+    let args = ["sbat", section.to_str().unwrap(), level.to_str().unwrap()];
+    assert_eq!(run(&args), (2, String::new()));
+    // One byte shorter is within the cap and answers.
+    bytes.pop();
+    std::fs::write(&section, &bytes).unwrap();
+    assert_eq!(run(&args).0, 0);
+
+    // A sparse file one byte over the 64 MiB database cap.
+    let db = temp("capped-dbx.bin");
+    std::fs::File::create(&db)
+        .unwrap()
+        .set_len((64 << 20) + 1)
+        .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_sbkit-cli"))
+        .args(["dbx", db.to_str().unwrap(), &hex(&[0u8; 32])])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("cap"));
+}

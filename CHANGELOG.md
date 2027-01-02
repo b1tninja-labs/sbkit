@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Fix, `sbkit-cli`:** the `dbx` and `sbat` commands now apply the same file size caps as `check` (64 MiB database, 1 MiB SBAT text).
+- Documented: uninstall the old `sbkit-cli` crate before installing the `cli` feature.
+
 ## 0.4.0 - 2026-12-29
 
 - **Breaking:** the command line is now the `cli` feature of `sbkit`: install it with `cargo install sbkit --features cli` (the binary is still `sbkit-cli`). The `sbkit-cli` crate gets no further releases; its last is 0.3.0. The library's default features stay empty, with no dependency.

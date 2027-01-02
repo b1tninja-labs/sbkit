@@ -48,6 +48,8 @@ The `sbkit-cli` command is the `cli` feature of this crate. It is off by default
 cargo install sbkit --features cli
 ```
 
+If the old `sbkit-cli` crate is installed, run `cargo uninstall sbkit-cli` first: both install a binary of that name.
+
 It is a read-only front end of the library, with `efikit` (signature lists) and `pekit` (PE sections, certificate table,
 Authenticode digest ranges) as the feature's two dependencies. No third-party crate, no argument-parsing crate, no `unsafe`.
 The separate `sbkit-cli` crate on crates.io gets no further releases; its last is 0.3.0.

@@ -26,8 +26,8 @@ use crate::sha256::Sha256;
 
 /// Largest PE file read (256 MiB), signature database (64 MiB) and SBAT text (1 MiB).
 const MAX_IMAGE: u64 = 256 << 20;
-const MAX_DB: u64 = 64 << 20;
-const MAX_TEXT: u64 = 1 << 20;
+pub const MAX_DB: u64 = 64 << 20;
+pub const MAX_TEXT: u64 = 1 << 20;
 /// Most matches, SBAT rows or certificate entries listed in one step; the rest are counted.
 const LIST_CAP: usize = 16;
 /// Longest string copied from an input into the output.
