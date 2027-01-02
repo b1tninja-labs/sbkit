@@ -201,6 +201,13 @@ was read directly; msdocs likewise). Results that change or add to what the rows
   an empty variable accepts before anything else and that a section whose text has no rows has nothing to compare, so shim
   accepts it. `sbkit-cli` is stricter on purpose: any second `.sbat` header is refused, and no rows is not reported as a pass.
 
+- **shim 16.1 against main, generation comparison (2027-01-01):** the owner chose to keep following main. 16.1
+  (`afc49558b34548644c1cd0ad1b6526a9470182ed`, the latest release; 70f6c63f is 155 commits ahead of it):
+  `sbat.c` `verify_single_entry` assigns `atoi` of each generation to a `UINT16` and has no maximum; `atoi` is
+  `AsciiStrDecimalToUintn` (`Cryptlib/Include/OpenSslSupport.h`, `Cryptlib/SysCall/BaseStrings.c`). main uses
+  `parse_generation` (a failed parse is 0) and refuses an image above `SBAT_GENERATION_MAX`. `csv.c`, `pe.c`,
+  `verify.c` and `include/sbat.h` also differ between the two and were not compared.
+
 ## Source state, 2026-12-13 (supersedes the "not loaded" and "no tool" notes above)
 
 `primarysource` now serves `uefi` (UEFI 2.11 through `uefi_read`; `uefi_search` failed on an old index), `msdocs`

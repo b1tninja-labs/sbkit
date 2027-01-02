@@ -8,7 +8,8 @@ Secure Boot checks as pure computation: no firmware access, no file I/O, `no_std
 - **Digest and certificate rules** (UEFI 2.11 32.5.3.3, 32.5.1): `dbx` wins over `db`; image hashes, `EFI_CERT_X509`
   and `EFI_CERT_X509_SHA*` entries, and the timestamp rule against `dbt`.
 - **Modes and execution information:** whether policy applies, and the Table 32.5 action to record.
-- **SBAT:** an image's `.sbat` section against an `SbatLevel` payload, as shim does (shim's rule, not UEFI's).
+- **SBAT:** an image's `.sbat` section against an `SbatLevel` payload, as shim's main branch does (shim's rule, not UEFI's;
+  release 16.1 compares generations differently, see the `sbat` module docs).
 - **`evaluate`:** one verdict and a trace over all of the above.
 
 **It does not** verify a signature, parse a certificate or compute a digest. You implement `Pkcs7Verifier`,

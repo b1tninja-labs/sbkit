@@ -5,6 +5,13 @@
 //! or LF with empty lines skipped, a leading UTF-8 byte order mark is skipped, a NUL ends the text only where
 //! shim's loop ends it (see `rows`: a NUL after a blank line is skipped, not an end), fields are split on commas, no quoting is recognised, and an empty field refuses the
 //! whole text. Where this reading is unverified against shim's `strntoken` (empty tokens, quoting) the tests say so.
+//!
+//! **The latest release, shim 16.1 (afc49558b345), compares generations differently**, and sbkit follows the later code.
+//! 16.1 has no maximum, so it does not refuse an image for a generation above [`GENERATION_MAX`]. It converts a
+//! generation with `atoi`: leading spaces and tabs are skipped, the leading digits are used, the rest is ignored and the
+//! value is cut to 16 bits. sbkit counts all such text as 0. In the image's row that revokes at least as much as 16.1
+//! does; in a malformed **level** row it revokes less (`shim,4x` is 4 to 16.1 and 0 here). Only this comparison was
+//! checked against 16.1; parsing and section handling were not.
 
 use alloc::vec::Vec;
 

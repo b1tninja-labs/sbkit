@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Fix, `sbkit-cli`:** the `dbx` and `sbat` commands now apply the same file size caps as `check` (64 MiB database, 1 MiB SBAT text).
+- Documented: SBAT follows shim's main branch (70f6c63f); how the generation comparison differs in shim 16.1.
 - Documented: uninstall the old `sbkit-cli` crate before installing the `cli` feature.
 
 ## 0.4.0 - 2026-12-29
